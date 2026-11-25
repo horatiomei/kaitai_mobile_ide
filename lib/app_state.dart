@@ -115,15 +115,31 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- 格式库 ----------------
-  Future<void> loadFormatAsset(String rel) async {
-    ksyText = await rootBundle.loadString('assets/formats/$rel');
+  Future<void> loadFormatAsset(String rel) => loadKsyAsset('formats/$rel');
+
+  /// 通用 .ksy 资产加载(formats/ 与 samples/ 下的 schema 均可)。
+  Future<void> loadKsyAsset(String assetPath) async {
+    ksyText = await rootBundle.loadString('assets/$assetPath');
     await _prefs?.setString('ksy_text', ksyText);
     notifyListeners();
   }
 
-  Future<void> loadSampleAsset(String name) async {
+  /// 加载示例数据;schemaAsset 非空时自动配对对应的 .ksy。
+  Future<void> loadSampleAsset(String name, {String? schemaAsset}) async {
     final b = await rootBundle.load('assets/samples/$name');
-    setData(name, b.buffer.asUint8List());
+    data = b.buffer.asUint8List();
+    dataName = name;
+    root = null;
+    parseError = null;
+    selected = null;
+    if (schemaAsset != null) {
+      try {
+        ksyText = await rootBundle.loadString('assets/$schemaAsset');
+        await _prefs?.setString('ksy_text', ksyText);
+      } catch (_) {}
+    }
+    await _persistData();
+    notifyListeners();
   }
 
   // ---------------- 数据 ----------------
@@ -158,7 +174,7 @@ class AppState extends ChangeNotifier {
       );
       final r = itp.parse();
       root = r.root;
-      parseError = r.error;
+      parseError = r.error == null ? null : '[schema: ${r.root.id}] ${r.error}';
     } catch (e) {
       root = null;
       parseError = '$e';

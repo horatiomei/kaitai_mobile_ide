@@ -92,11 +92,12 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _sampleSection(BuildContext context) {
     final s = widget.state;
-    const samples = [
-      'sample_raw.pcap',
-      'sample_eth.pcap',
-      'demo_custom.bin',
-    ];
+    // 示例 -> 自动配对的 .ksy(资产路径)
+    const samples = <String, String?>{
+      'sample_raw.pcap': 'formats/network/pcap.ksy',
+      'sample_eth.pcap': 'formats/network/pcap.ksy',
+      'demo_custom.bin': 'samples/demo_custom.ksy',
+    };
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
@@ -107,19 +108,25 @@ class _LibraryPageState extends State<LibraryPage> {
         title: const Text('示例文件',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
         children: [
-          for (final name in samples)
+          for (final e in samples.entries)
             ListTile(
               dense: true,
               leading: const Icon(Icons.folder_special,
                   color: Color(0xFFe8c268), size: 20),
-              title: Text(name,
+              title: Text(e.key,
                   style: const TextStyle(
                       fontSize: 13, fontFamily: 'monospace')),
-              subtitle: Text('示例文件', style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+              subtitle: Text(
+                  e.value == null
+                      ? '示例文件'
+                      : '示例 + ${e.value!.split('/').last}(自动配对)',
+                  style:
+                      TextStyle(fontSize: 11, color: Colors.grey.shade500)),
               onTap: () async {
-                await s.loadSampleAsset(name);
+                await s.loadSampleAsset(e.key, schemaAsset: e.value);
                 if (context.mounted) {
-                  _toast(context, '已加载数据 $name,点 ▶ 解析');
+                  _toast(context,
+                      '已加载 ${e.key}${e.value == null ? '' : ' + ${e.value!.split('/').last}'},点 ▶ 解析');
                 }
                 widget.onLoaded?.call();
               },
