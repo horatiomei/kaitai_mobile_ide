@@ -3,8 +3,8 @@
 import struct
 from pathlib import Path
 
-ROOT = Path(__file__).parent
-SAMPLES = ROOT / "samples"
+ROOT = Path(__file__).parent.parent
+SAMPLES = ROOT / "assets" / "samples"
 SAMPLES.mkdir(exist_ok=True)
 
 # --------------------------------------------------------------- demo_custom

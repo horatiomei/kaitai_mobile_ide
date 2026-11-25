@@ -1,0 +1,186 @@
+/// Kaitai IDE Mobile — 纯 Flutter 实现。
+/// 窄屏:底部 NavigationBar + IndexedStack;宽屏(≥900dp):三栏同屏。
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import 'app_state.dart';
+import 'pages/editor.dart';
+import 'pages/hex.dart';
+import 'pages/library.dart';
+import 'pages/tree.dart';
+
+void main() {
+  runApp(const KaitaiIdeApp());
+}
+
+class KaitaiIdeApp extends StatelessWidget {
+  const KaitaiIdeApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Kaitai IDE Mobile',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.dark,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.blue, brightness: Brightness.light),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+            seedColor: Colors.blue, brightness: Brightness.dark),
+        scaffoldBackgroundColor: const Color(0xFF141a22),
+        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1e2530)),
+        navigationBarTheme:
+            const NavigationBarThemeData(backgroundColor: Color(0xFF1e2530)),
+      ),
+      home: const Shell(),
+    );
+  }
+}
+
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  final AppState _state = AppState();
+
+  @override
+  void initState() {
+    super.initState();
+    _state.addListener(() => mounted ? setState(() {}) : null);
+    _state.init().then((_) => _state.preloadAllFormats());
+  }
+
+  Future<void> _openFile() async {
+    try {
+      final res = await FilePicker.platform.pickFiles(withData: true);
+      final f = res?.files.single;
+      if (f == null) return;
+      final name = f.name;
+      final bytes = f.bytes;
+      if (bytes == null) {
+        _toast('未能读取文件内容');
+        return;
+      }
+      final lower = name.toLowerCase();
+      if (lower.endsWith('.ksy') ||
+          lower.endsWith('.yaml') ||
+          lower.endsWith('.yml')) {
+        _state.setKsyText(utf8.decode(bytes, allowMalformed: true));
+        _toast('已载入 .ksy:$name');
+      } else {
+        _state.setData(name, bytes);
+        _state.parse();
+        _toast('已加载 ${name}(${bytes.length} 字节)并解析');
+      }
+    } catch (e) {
+      _toast('打开文件失败:$e');
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(msg, style: const TextStyle(fontSize: 13)),
+        duration: const Duration(seconds: 2)));
+  }
+
+  void _parse() {
+    _state.parse();
+    if (MediaQuery.of(context).size.width < 900) {
+      _state.setTab(2);
+    }
+    if (_state.parseError != null) {
+      _toast('解析失败:${_state.parseError}');
+    } else {
+      _toast('解析完成 ✔');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final library = LibraryPage(
+        state: _state,
+        onLoaded: () {
+          if (MediaQuery.of(context).size.width < 900) {
+            _state.setTab(1);
+          }
+        });
+    final editor = EditorPage(state: _state, onParse: _parse);
+    final tree = TreePage(state: _state);
+    final hex = HexPage(state: _state);
+
+    final wide = MediaQuery.of(context).size.width >= 900;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Kaitai IDE Mobile',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(
+              tooltip: '打开文件',
+              onPressed: _openFile,
+              icon: const Icon(Icons.folder_open)),
+          IconButton(
+              tooltip: '解析',
+              onPressed: _parse,
+              icon: const Icon(Icons.play_arrow)),
+        ],
+      ),
+      body: wide
+          ? Row(children: [
+              SizedBox(
+                  width: 300,
+                  child: ColoredBox(
+                      color: const Color(0xFF10161d), child: library)),
+              const VerticalDivider(width: 1, color: Color(0xFF0c1014)),
+              Expanded(flex: 3, child: editor),
+              const VerticalDivider(width: 1, color: Color(0xFF0c1014)),
+              Expanded(
+                flex: 4,
+                child: Column(children: [
+                  Expanded(child: tree),
+                  Expanded(child: hex),
+                ]),
+              ),
+            ])
+          : IndexedStack(
+              index: _state.tab,
+              children: [library, editor, tree, hex],
+            ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _state.tab,
+              onDestinationSelected: _state.setTab,
+              destinations: const [
+                NavigationDestination(
+                    icon: Icon(Icons.folder_open_outlined),
+                    selectedIcon: Icon(Icons.folder_open),
+                    label: '格式库'),
+                NavigationDestination(
+                    icon: Icon(Icons.edit_note_outlined),
+                    selectedIcon: Icon(Icons.edit_note),
+                    label: '定义'),
+                NavigationDestination(
+                    icon: Icon(Icons.account_tree_outlined),
+                    selectedIcon: Icon(Icons.account_tree),
+                    label: '解析树'),
+                NavigationDestination(
+                    icon: Icon(Icons.grid_on_outlined),
+                    selectedIcon: Icon(Icons.grid_on),
+                    label: 'Hex'),
+              ],
+            ),
+    );
+  }
+}

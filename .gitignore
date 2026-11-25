@@ -10,3 +10,15 @@ apk_out/
 *.zip
 .watch_build.sh
 .settings.json
+
+# Flutter/Dart
+.dart_tool/
+build/
+/android/
+/ios/
+/web/
+/linux/
+/macos/
+/windows/
+*.iml
+.flutter-plugins*
