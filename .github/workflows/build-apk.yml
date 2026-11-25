@@ -31,6 +31,7 @@ jobs:
       - name: Build APK
         run: |
           flet build apk \
+            --arch arm64-v8a \
             --project kaitai_ide_mobile \
             --org com.example \
             --product "Kaitai IDE Mobile" \

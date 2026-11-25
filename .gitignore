@@ -3,3 +3,10 @@ __pycache__/
 .settings.json
 build/
 .DS_Store
+
+# 构建产物与本地脚本(内含凭证,不入库)
+apk_out/
+*.apk
+*.zip
+.watch_build.sh
+.settings.json
