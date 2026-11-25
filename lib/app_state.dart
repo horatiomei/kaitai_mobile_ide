@@ -5,8 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart'
-    show rootBundle, AssetManifest;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -73,11 +72,16 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadFormats() async {
     try {
-      final raw = await rootBundle.loadString('assets/formats_index.json');
+      final raw = await rootBundle.loadString('assets/formats_bundle.json');
       final j = jsonDecode(raw) as Map<String, dynamic>;
+      final files = j['files'] as Map<String, dynamic>;
+      _assetCache.clear();
+      files.forEach((k, v) {
+        _assetCache[k] = v as String;
+      });
       formats = [
-        for (final e in (j['formats'] as List))
-          FormatEntry(e['path'] as String, e['size'] as int)
+        for (final e in files.entries)
+          FormatEntry(e.key, utf8.encode(e.value as String).length)
       ];
       formatsLoaded = true;
     } catch (_) {
@@ -115,11 +119,27 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- 格式库 ----------------
-  Future<void> loadFormatAsset(String rel) => loadKsyAsset('formats/$rel');
+  Future<void> loadFormatAsset(String rel) async {
+    final text = _assetCache[rel];
+    if (text == null) {
+      parseError = '内置格式库中未找到 $rel(资产未打包?)';
+      notifyListeners();
+      return;
+    }
+    ksyText = text;
+    await _prefs?.setString('ksy_text', ksyText);
+    notifyListeners();
+  }
 
-  /// 通用 .ksy 资产加载(formats/ 与 samples/ 下的 schema 均可)。
+  /// 通用 .ksy 加载:优先内存注册表,回退资产文件。
   Future<void> loadKsyAsset(String assetPath) async {
-    ksyText = await rootBundle.loadString('assets/$assetPath');
+    final rel = assetPath.replaceFirst(RegExp(r'^assets/'), '');
+    final text = _assetCache[rel];
+    if (text != null) {
+      ksyText = text;
+    } else {
+      ksyText = await rootBundle.loadString('assets/$assetPath');
+    }
     await _prefs?.setString('ksy_text', ksyText);
     notifyListeners();
   }
@@ -235,11 +255,7 @@ class AppState extends ChangeNotifier {
       final itp = Interpreter(
         schema,
         data!,
-        loader: (p) {
-          // 同步资产读取不可行,依赖预载注册表:
-          final cached = _assetCache['formats/$p.ksy'];
-          return cached;
-        },
+        loader: (p) => _assetCache['$p.ksy'],
       );
       final r = itp.parse();
       root = r.root;
@@ -257,15 +273,6 @@ class AppState extends ChangeNotifier {
   }
 
   final Map<String, String> _assetCache = {};
-
-  /// 预载全部格式文本(2MB 级别,一次性),供引擎同步 import。
-  Future<void> preloadAllFormats() async {
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final keys = manifest.listAssets().where((k) => k.endsWith('.ksy'));
-    for (final k in keys) {
-      _assetCache[k] = await rootBundle.loadString(k);
-    }
-  }
 
   // ---------------- 选择 ----------------
   void select(Node? n) {

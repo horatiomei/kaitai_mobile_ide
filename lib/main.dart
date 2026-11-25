@@ -58,7 +58,7 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _state.addListener(() => mounted ? setState(() {}) : null);
-    _state.init().then((_) => _state.preloadAllFormats());
+    _state.init();
   }
 
   Future<void> _openFile() async {
