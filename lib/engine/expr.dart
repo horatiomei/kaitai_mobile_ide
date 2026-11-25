@@ -56,7 +56,10 @@ class _Scanner {
           i++;
         }
         final t = src.substring(start, i);
-        return Tok(TokType.number, t, start, int.parse(t, radix: 16));
+        // 注意:int.parse 不接受带 0x 前缀 + radix 16 的组合
+        final v = int.tryParse(t.substring(2), radix: 16);
+        if (v == null) throw EvalError('非法十六进制字面量 `$t`');
+        return Tok(TokType.number, t, start, v);
       }
       var isFloat = false;
       while (i < src.length) {
