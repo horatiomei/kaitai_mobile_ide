@@ -81,7 +81,10 @@ class Interpreter {
   int _nodeCount = 0;
 
   Interpreter(Map<dynamic, dynamic> schema, this.data, {this.loader})
-      : rootSchema = _plain(schema);
+      : rootSchema = _plain(schema) {
+    // 注册根模块(gallery 的主体类型/枚举大多在文件顶层)
+    _loadModule(rootSchema, null);
+  }
 
   // ------------------------------------------------------------------
   // YAML 归一化(YamlMap -> 普通 Map/List)
