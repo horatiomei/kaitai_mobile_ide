@@ -10,6 +10,7 @@ import 'pages/editor.dart';
 import 'pages/hex.dart';
 import 'pages/library.dart';
 import 'pages/tree.dart';
+import 'version.dart';
 
 void main() {
   runApp(const KaitaiIdeApp());
@@ -125,6 +126,18 @@ class _ShellState extends State<Shell> {
       appBar: AppBar(
         title: const Text('Kaitai IDE Mobile',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(18),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 2),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('v$appVersion (${appBuild})',
+                  style: TextStyle(
+                      fontSize: 10.5, color: Colors.grey.shade500)),
+            ),
+          ),
+        ),
         actions: [
           IconButton(
               tooltip: '打开文件',

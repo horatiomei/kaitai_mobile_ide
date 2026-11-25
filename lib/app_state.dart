@@ -138,6 +138,7 @@ class AppState extends ChangeNotifier {
         await _prefs?.setString('ksy_text', ksyText);
       } catch (_) {}
     }
+    detectFormat();
     await _persistData();
     notifyListeners();
   }
@@ -149,8 +150,76 @@ class AppState extends ChangeNotifier {
     root = null;
     parseError = null;
     selected = null;
+    detectFormat();
     _persistData();
     notifyListeners();
+  }
+
+  // ---------------- 魔数识别 ----------------
+  /// 常见格式的文件头 -> 内置 .ksy
+  static const _magics = <List<Object>>[
+    [0xd4, 0xc3, 0xb2, 0xa1, 'PCAP(小端)', 'formats/network/pcap.ksy'],
+    [0xa1, 0xb2, 0xc3, 0xd4, 'PCAP(大端)', 'formats/network/pcap.ksy'],
+    [0x4d, 0x3c, 0xb2, 0xa1, 'PCAP(纳秒)', 'formats/network/pcap.ksy'],
+    [0xa1, 0xb2, 0x3c, 0x4d, 'PCAP(纳秒)', 'formats/network/pcap.ksy'],
+    [0x50, 0x4b, 0x03, 0x04, 'ZIP', 'formats/archive/zip.ksy'],
+    [0x89, 0x50, 0x4e, 0x47, 'PNG', 'formats/image/png.ksy'],
+    [0x1f, 0x8b, 'GZIP', 'formats/archive/gzip.ksy'],
+    [0x7f, 0x45, 0x4c, 0x46, 'ELF', 'formats/executable/elf.ksy'],
+    [0x4d, 0x5a, 'PE/EXE', 'formats/executable/microsoft_pe.ksy'],
+    [0xff, 0xd8, 0xff, 'JPEG', 'formats/image/jpeg.ksy'],
+    [0x47, 0x49, 0x46, 0x38, 'GIF', 'formats/image/gif.ksy'],
+    [0x42, 0x4d, 'BMP', 'formats/image/bmp.ksy'],
+    [0xca, 0xfe, 0xba, 0xbe, 'Java class', 'formats/executable/java_class.ksy'],
+    [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 'SQLite', 'formats/database/sqlite3.ksy'],
+  ];
+
+  String? detectedLabel;
+  String? detectedAsset;
+
+  void detectFormat() {
+    detectedLabel = null;
+    detectedAsset = null;
+    final b = data;
+    if (b == null || b.isEmpty) return;
+    for (final m in _magics) {
+      final sig = m.sublist(0, m.length - 2).cast<int>();
+      final label = m[m.length - 2] as String;
+      final asset = m[m.length - 1] as String;
+      if (b.length < sig.length) continue;
+      var ok = true;
+      for (var i = 0; i < sig.length; i++) {
+        if (b[i] != sig[i]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        detectedLabel = label;
+        detectedAsset = asset;
+        return;
+      }
+    }
+  }
+
+  /// 一键切换到识别出的格式并重新解析。
+  Future<void> applyDetectedSchema() async {
+    final asset = detectedAsset;
+    if (asset == null) return;
+    ksyText = await rootBundle.loadString('assets/$asset');
+    await _prefs?.setString('ksy_text', ksyText);
+    parse();
+  }
+
+  /// 当前 .ksy 的 meta.id(用于显示与配错提示)。
+  String? get schemaId {
+    final i = ksyText.indexOf('meta:');
+    if (i < 0) return null;
+    final end = ksyText.length < i + 600 ? ksyText.length : i + 600;
+    final chunk = ksyText.substring(i, end);
+    final m = RegExp(r'^\s+id:\s*([A-Za-z0-9_.\-]+)', multiLine: true)
+        .firstMatch(chunk);
+    return m?.group(1);
   }
 
   // ---------------- 解析 ----------------
@@ -174,7 +243,12 @@ class AppState extends ChangeNotifier {
       );
       final r = itp.parse();
       root = r.root;
-      parseError = r.error == null ? null : '[schema: ${r.root.id}] ${r.error}';
+      if (r.error == null) {
+        parseError = null;
+      } else {
+        final hint = detectedLabel != null ? '｜数据疑似 $detectedLabel' : '';
+        parseError = '[schema: ${r.root.id}] ${r.error}$hint';
+      }
     } catch (e) {
       root = null;
       parseError = '$e';

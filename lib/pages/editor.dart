@@ -44,6 +44,8 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final detected = _state.detectedAsset;
+    final schemaId = _state.schemaId;
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
@@ -55,14 +57,38 @@ class _EditorPageState extends State<EditorPage> {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              _state.data == null
-                  ? '数据:未加载'
-                  : '数据:${_state.dataName}(${_state.data!.length} 字节)',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                _state.data == null
+                    ? '数据:未加载'
+                    : '数据:${_state.dataName}(${_state.data!.length} 字节)',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text('schema:${schemaId ?? '未知'}',
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.grey.shade600,
+                      fontFamily: 'monospace'),
+                  overflow: TextOverflow.ellipsis),
+            ]),
           ),
+          if (detected != null)
+            ActionChip(
+              avatar: const Icon(Icons.auto_awesome, size: 16),
+              label: Text('识别为 ${_state.detectedLabel} · 切换',
+                  style: const TextStyle(fontSize: 11)),
+              onPressed: () async {
+                await _state.applyDetectedSchema();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(
+                          '已切换到 ${_state.detectedLabel} 对应的 .ksy 并重新解析',
+                          style: const TextStyle(fontSize: 13)),
+                      duration: const Duration(seconds: 2)));
+                }
+              },
+            ),
         ]),
       ),
       Expanded(
