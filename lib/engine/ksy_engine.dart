@@ -685,7 +685,6 @@ class Interpreter {
     'f4': (4, 'f'), 'f8': (8, 'f'),
   };
 
-  static const _primitivesNoSuffix = _primitives;
 
   (String, String?) _splitIntType(String t) {
     for (final suf in ['le', 'be']) {
