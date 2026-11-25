@@ -291,7 +291,7 @@ class Interpreter {
     }
     for (final spec0 in seq) {
       if (spec0 is! Map) continue;
-      final spec = spec0;
+      final spec = Map<String, dynamic>.from(spec0);
       final fid = spec['id']?.toString();
       if (fid == null || fid.isEmpty) continue;
       final ifExpr = spec['if'];
@@ -439,18 +439,19 @@ class Interpreter {
         });
       }
       chosen ??= tspec['default']?.toString();
-      if (chosen == null) {
+      final c = chosen; // 闭包内赋值会禁用提升,取局部拷贝
+      if (c == null) {
         base = 'bytes';
       } else {
-        final r = _splitIntType(chosen);
+        final r = _splitIntType(c);
         if (_primitives.contains(r.$1)) {
           base = r.$1;
           forced = r.$2;
         } else {
-          final found = _lookupType(chosen, module);
-          if (found == null) throw KsyError('未知类型 `$chosen`');
+          final found = _lookupType(c, module);
+          if (found == null) throw KsyError('未知类型 `$c`');
           resolved = found;
-          base = chosen;
+          base = c;
         }
       }
     } else {
@@ -621,7 +622,7 @@ class Interpreter {
     insts.forEach((iid0, spec0) {
       final iid = iid0.toString();
       if (spec0 is! Map) return;
-      final spec = spec0;
+      final spec = Map<String, dynamic>.from(spec0);
       if (spec['value'] != null) {
         Node n;
         try {
@@ -848,7 +849,12 @@ class Interpreter {
   String _decode(Uint8List b, String enc) {
     try {
       final e = Encoding.getByName(enc);
-      if (e != null) return e.decode(b, allowMalformed: true);
+      if (e != null) {
+        if (e.name == 'utf-8' || e.name == 'utf8') {
+          return utf8.decode(b, allowMalformed: true);
+        }
+        return e.decode(b);
+      }
     } catch (_) {}
     return utf8.decode(b, allowMalformed: true);
   }

@@ -242,12 +242,12 @@ class ExprParser {
   }
 
   Tok _cur() => _toks[_p];
-  bool _atOp(String... ops) =>
+  bool _atOp(List<String> ops) =>
       _cur().type == TokType.op && ops.contains(_cur().text);
   Tok _eat() => _toks[_p++];
 
   bool _take(String op) {
-    if (_atOp(op)) {
+    if (_atOp([op])) {
       _p++;
       return true;
     }
@@ -315,7 +315,7 @@ class ExprParser {
 
   Expr _equality() {
     var e = _relational();
-    while (_atOp('==', '!=')) {
+    while (_atOp(const ['==', '!='])) {
       final op = _eat().text;
       e = BinaryExpr(op, e, _relational());
     }
@@ -324,7 +324,7 @@ class ExprParser {
 
   Expr _relational() {
     var e = _shift();
-    while (_atOp('<', '<=', '>', '>=')) {
+    while (_atOp(const ['<', '<=', '>', '>='])) {
       final op = _eat().text;
       e = BinaryExpr(op, e, _shift());
     }
@@ -333,7 +333,7 @@ class ExprParser {
 
   Expr _shift() {
     var e = _additive();
-    while (_atOp('<<', '>>')) {
+    while (_atOp(const ['<<', '>>'])) {
       final op = _eat().text;
       e = BinaryExpr(op, e, _additive());
     }
@@ -342,7 +342,7 @@ class ExprParser {
 
   Expr _additive() {
     var e = _mul();
-    while (_atOp('+', '-')) {
+    while (_atOp(const ['+', '-'])) {
       final op = _eat().text;
       e = BinaryExpr(op, e, _mul());
     }
@@ -351,7 +351,7 @@ class ExprParser {
 
   Expr _mul() {
     var e = _unary();
-    while (_atOp('*', '/', '%')) {
+    while (_atOp(const ['*', '/', '%'])) {
       final op = _eat().text;
       e = BinaryExpr(op, e, _unary());
     }
@@ -359,7 +359,7 @@ class ExprParser {
   }
 
   Expr _unary() {
-    if (_atOp('-', '+', '!', '~')) {
+    if (_atOp(const ['-', '+', '!', '~'])) {
       final op = _eat().text;
       return UnaryExpr(op, _unary());
     }
@@ -394,12 +394,12 @@ class ExprParser {
     if (t.type == TokType.ident) {
       _p++;
       // 内建函数调用
-      if (_atOp('(') &&
+      if (_atOp(const ['(']) &&
           const {'len', 'str', 'int', 'float', 'min', 'max', 'abs', 'round'}
               .contains(t.text)) {
         _p++; // (
         final args = <Expr>[];
-        if (!_atOp(')')) {
+        if (!_atOp(const [')'])) {
           args.add(_ternary());
           while (_take(',')) {
             args.add(_ternary());
