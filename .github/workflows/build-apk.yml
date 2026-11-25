@@ -5,6 +5,9 @@ on:
   push:
     tags: ["v*"]            # 推送 v* 标签时构建并发布 Release
 
+permissions:
+  contents: write          # 允许默认 GITHUB_TOKEN 创建 Release
+
 jobs:
   build:
     runs-on: ubuntu-latest
