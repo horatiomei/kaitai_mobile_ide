@@ -152,14 +152,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 加载示例数据;schemaAsset 非空时自动配对对应的 .ksy。
-  Future<void> loadSampleAsset(String name, {String? schemaAsset}) async {
+  /// 加载示例数据;schemaAsset 非空时自动配对 .ksy。
+  /// 返回实际加载到的 schema 名(失败返回 null,由调用方提示)。
+  Future<String?> loadSampleAsset(String name, {String? schemaAsset}) async {
     final b = await rootBundle.load('assets/samples/$name');
     data = b.buffer.asUint8List();
     dataName = name;
     root = null;
     parseError = null;
     selected = null;
+    String? loadedSchema;
     if (schemaAsset != null) {
       // 优先内存注册表(formats/ 已不再是独立资产目录)
       final t = _assetCache[schemaAsset] ??
@@ -167,11 +169,13 @@ class AppState extends ChangeNotifier {
       if (t != null) {
         ksyText = t;
         await _prefs?.setString('ksy_text', ksyText);
+        loadedSchema = schemaAsset.split('/').last;
       }
     }
     detectFormat();
     await _persistData();
     notifyListeners();
+    return loadedSchema;
   }
 
   // ---------------- 数据 ----------------

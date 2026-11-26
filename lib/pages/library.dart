@@ -92,10 +92,10 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _sampleSection(BuildContext context) {
     final s = widget.state;
-    // 示例 -> 自动配对的 .ksy(资产路径)
+    // 示例 -> 自动配对的 .ksy(内存注册表 key)
     const samples = <String, String?>{
-      'sample_raw.pcap': 'formats/network/pcap.ksy',
-      'sample_eth.pcap': 'formats/network/pcap.ksy',
+      'sample_raw.pcap': 'network/pcap.ksy',
+      'sample_eth.pcap': 'network/pcap.ksy',
       'demo_custom.bin': 'samples/demo_custom.ksy',
     };
     return Theme(
@@ -123,10 +123,14 @@ class _LibraryPageState extends State<LibraryPage> {
                   style:
                       TextStyle(fontSize: 11, color: Colors.grey.shade500)),
               onTap: () async {
-                await s.loadSampleAsset(e.key, schemaAsset: e.value);
+                final loaded =
+                    await s.loadSampleAsset(e.key, schemaAsset: e.value);
                 if (context.mounted) {
-                  _toast(context,
-                      '已加载 ${e.key}${e.value == null ? '' : ' + ${e.value!.split('/').last}'},点 ▶ 解析');
+                  final pair =
+                      e.value == null ? '' : ' + ${e.value!.split('/').last}';
+                  _toast(context, loaded == null
+                      ? '⚠ 已加载数据,但配对 schema 加载失败$pair'
+                      : '已加载 ${e.key}$pair,点 ▶ 解析');
                 }
                 widget.onLoaded?.call();
               },

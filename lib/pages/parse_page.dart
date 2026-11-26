@@ -14,7 +14,7 @@ class ParsePage extends StatefulWidget {
 }
 
 class _ParsePageState extends State<ParsePage> {
-  static const double _handleH = 26;
+  static const double _handleH = 9;
 
   @override
   Widget build(BuildContext context) {
@@ -35,21 +35,15 @@ class _ParsePageState extends State<ParsePage> {
           child: Container(
             height: _handleH,
             color: const Color(0xFF1e2530),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Container(
-                width: 44,
-                height: 4,
-                margin: const EdgeInsets.symmetric(vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.blueAccent.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+            alignment: Alignment.center,
+            child: Container(
+              width: 44,
+              height: 3,
+              decoration: BoxDecoration(
+                color: Colors.blueAccent.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(2),
               ),
-              const SizedBox(width: 8),
-              Text('拖动调整比例',
-                  style: TextStyle(
-                      fontSize: 10, color: Colors.grey.shade600)),
-            ]),
+            ),
           ),
         ),
         Expanded(child: HexPage(state: widget.state)),
