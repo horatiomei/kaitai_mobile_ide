@@ -7,9 +7,8 @@ import 'package:flutter/material.dart';
 
 import 'app_state.dart';
 import 'pages/editor.dart';
-import 'pages/hex.dart';
 import 'pages/library.dart';
-import 'pages/tree.dart';
+import 'pages/parse_page.dart';
 import 'version.dart';
 
 void main() {
@@ -117,8 +116,7 @@ class _ShellState extends State<Shell> {
           }
         });
     final editor = EditorPage(state: _state, onParse: _parse);
-    final tree = TreePage(state: _state);
-    final hex = HexPage(state: _state);
+    final parse = ParsePage(state: _state);
 
     final wide = MediaQuery.of(context).size.width >= 900;
 
@@ -158,17 +156,11 @@ class _ShellState extends State<Shell> {
               const VerticalDivider(width: 1, color: Color(0xFF0c1014)),
               Expanded(flex: 3, child: editor),
               const VerticalDivider(width: 1, color: Color(0xFF0c1014)),
-              Expanded(
-                flex: 4,
-                child: Column(children: [
-                  Expanded(child: tree),
-                  Expanded(child: hex),
-                ]),
-              ),
+              Expanded(flex: 4, child: parse),
             ])
           : IndexedStack(
               index: _state.tab,
-              children: [library, editor, tree, hex],
+              children: [library, editor, parse],
             ),
       bottomNavigationBar: wide
           ? null
@@ -187,11 +179,7 @@ class _ShellState extends State<Shell> {
                 NavigationDestination(
                     icon: Icon(Icons.account_tree_outlined),
                     selectedIcon: Icon(Icons.account_tree),
-                    label: '解析树'),
-                NavigationDestination(
-                    icon: Icon(Icons.grid_on_outlined),
-                    selectedIcon: Icon(Icons.grid_on),
-                    label: 'Hex'),
+                    label: '解析'),
               ],
             ),
     );

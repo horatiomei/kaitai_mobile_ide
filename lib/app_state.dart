@@ -28,6 +28,13 @@ class AppState extends ChangeNotifier {
   List<FormatEntry> formats = [];
   bool formatsLoaded = false;
   int tab = 0;
+  double splitRatio = 0.55; // 解析页:树 / Hex 高度比
+
+  void setSplitRatio(double v) {
+    splitRatio = v;
+    _prefs?.setDouble('split_ratio', v);
+    notifyListeners();
+  }
 
   SharedPreferences? _prefs;
   Directory? _supportDir;
@@ -51,7 +58,8 @@ class AppState extends ChangeNotifier {
     if (p != null) {
       final saved = p.getString('ksy_text');
       if (saved != null && saved.isNotEmpty) ksyText = saved;
-      tab = p.getInt('tab') ?? 0;
+      tab = (p.getInt('tab') ?? 0).clamp(0, 2);
+      splitRatio = (p.getDouble('split_ratio') ?? 0.55).clamp(0.15, 0.85);
       final dataName = p.getString('data_name');
       if (dataName != null && dataName.isNotEmpty && _supportDir != null) {
         try {
@@ -153,10 +161,13 @@ class AppState extends ChangeNotifier {
     parseError = null;
     selected = null;
     if (schemaAsset != null) {
-      try {
-        ksyText = await rootBundle.loadString('assets/$schemaAsset');
+      // 优先内存注册表(formats/ 已不再是独立资产目录)
+      final t = _assetCache[schemaAsset] ??
+          await _tryLoadAsset('assets/$schemaAsset');
+      if (t != null) {
+        ksyText = t;
         await _prefs?.setString('ksy_text', ksyText);
-      } catch (_) {}
+      }
     }
     detectFormat();
     await _persistData();
@@ -173,6 +184,14 @@ class AppState extends ChangeNotifier {
     detectFormat();
     _persistData();
     notifyListeners();
+  }
+
+  Future<String?> _tryLoadAsset(String path) async {
+    try {
+      return await rootBundle.loadString(path);
+    } catch (_) {
+      return null;
+    }
   }
 
   // ---------------- 魔数识别 ----------------
