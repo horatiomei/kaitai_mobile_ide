@@ -23,15 +23,39 @@ class KsyHighlighter extends TextEditingController {
     'u1', 'u2', 'u4', 'u8', 's1', 's2', 's4', 's8', 'f4', 'f8',
     'bytes', 'str', 'strz', 'le', 'be',
   };
+
   static const Set<String> _keywords = {'true', 'false', 'null', 'none'};
 
-  static final _keyRe =
+  static final RegExp _keyRe =
       RegExp(r'^(\s*(-\s+)?)([A-Za-z_][\w.\-]*)(:)(.*)$');
-  static final _valTokRe = RegExp(
+
+  static final RegExp _valTokRe = RegExp(
       r"'[^']*'"
       r'|"[^"]*"'
       r'|[A-Za-z_][\w.\-]*(?:::[\w\-]+)?'
-      r'|0[xX][0-9a-fA-F]+|-?\d+(?:\.\d+)?|\s+|\S');
+      r'|0[xX][0-9a-fA-F]+'
+      r'|-?\d+(?:\.\d+)?'
+      r'|\s+'
+      r'|\S');
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    // 输入法组合中(如拼音预编辑)退回纯文本,保证 IME 体验
+    if (withComposing && value.composing.isValid) {
+      return super.buildTextSpan(
+          context: context, style: style, withComposing: withComposing);
+    }
+    final text = this.text;
+    if (text.length > _plainLimit) {
+      return super.buildTextSpan(
+          context: context, style: style, withComposing: withComposing);
+    }
+    final children = <TextSpan>[];
+    final lines = text.split('\n');
     for (var i = 0; i < lines.length; i++) {
       if (i > 0) children.add(const TextSpan(text: '\n'));
       children.addAll(_lineSpans(lines[i]));
@@ -42,7 +66,9 @@ class KsyHighlighter extends TextEditingController {
   List<TextSpan> _lineSpans(String line) {
     final trim = line.trim();
     if (trim.isEmpty || trim.startsWith('#')) {
-      return [TextSpan(text: line, style: const TextStyle(color: cComment))];
+      return [
+        TextSpan(text: line, style: const TextStyle(color: cComment))
+      ];
     }
     final m = _keyRe.firstMatch(line);
     if (m == null) {
@@ -55,8 +81,7 @@ class KsyHighlighter extends TextEditingController {
       final dashIdx = indent.indexOf('-');
       if (dashIdx > 0) {
         out.add(TextSpan(text: indent.substring(0, dashIdx)));
-        out.add(TextSpan(
-            text: '- ', style: const TextStyle(color: cDash)));
+        out.add(const TextSpan(text: '- ', style: TextStyle(color: cDash)));
       } else {
         out.add(const TextSpan(text: '- ', style: TextStyle(color: cDash)));
       }
@@ -81,9 +106,7 @@ class KsyHighlighter extends TextEditingController {
       return [TextSpan(text: rest, style: const TextStyle(color: cComment))];
     }
     if (t == '|' || t == '>' || t.startsWith('|') || t.startsWith('>')) {
-      return [
-        TextSpan(text: rest, style: const TextStyle(color: cKeyword))
-      ];
+      return [TextSpan(text: rest, style: const TextStyle(color: cKeyword))];
     }
     final out = <TextSpan>[];
     for (final m in _valTokRe.allMatches(rest)) {
@@ -100,8 +123,7 @@ class KsyHighlighter extends TextEditingController {
       }
       if (tok.startsWith("'") || tok.startsWith('"')) {
         out.add(TextSpan(text: tok, style: const TextStyle(color: cString)));
-      } else if (_types.contains(tok.toLowerCase()) ||
-          _types.contains(tok)) {
+      } else if (_types.contains(tok.toLowerCase())) {
         out.add(TextSpan(text: tok, style: const TextStyle(color: cType)));
       } else if (_keywords.contains(tok.toLowerCase())) {
         out.add(TextSpan(text: tok, style: const TextStyle(color: cKeyword)));
