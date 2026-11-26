@@ -237,6 +237,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 加载示例数据;schemaAsset 非空时自动配对 .ksy(内存注册表)。
+  /// 返回实际加载到的 schema 名(失败为 null)。
+  Future<String?> loadSampleAsset(String name, {String? schemaAsset}) async {
+    final b = await rootBundle.load('assets/samples/$name');
+    data = b.buffer.asUint8List();
+    source = MemorySource(data!);
+    sourceLen = data!.length;
+    sourceKind = '内存';
+    dataName = name;
+    root = null;
+    parseError = null;
+    selected = null;
+    String? loadedSchema;
+    if (schemaAsset != null) {
+      final t = _assetCache[schemaAsset] ??
+          await _tryLoadAsset('assets/$schemaAsset');
+      if (t != null) {
+        ksyText = t;
+        await _prefs?.setString('ksy_text', ksyText);
+        loadedSchema = schemaAsset.split('/').last;
+      }
+    }
+    detectFormat();
+    await _persistData();
+    notifyListeners();
+    return loadedSchema;
+  }
+
   /// 大文件入口:>50MB 不进内存,走 FileSource 窗口读。
   Future<void> loadDataFile(String path, String name, int size) async {
     try {

@@ -12,6 +12,9 @@ abstract class DataSource {
 
   /// 返回 [start, end) 的字节;实现方决定视图或拷贝,调用方不得修改。
   Uint8List slice(int start, int end);
+
+  /// 释放底层资源(内存源为空操作)。
+  void close() {}
 }
 
 /// 内存数据源(小文件/测试)。
