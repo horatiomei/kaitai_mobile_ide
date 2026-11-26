@@ -1,12 +1,12 @@
-/// .ksy 编辑页:等宽编辑器 + 解析按钮 + 数据信息。
+/// .ksy 编辑页:等宽编辑器 + 数据信息(右上)+ 识别建议(右上)。
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 
 class EditorPage extends StatefulWidget {
   final AppState state;
-  final VoidCallback onParse;
-  const EditorPage({super.key, required this.state, required this.onParse});
+  final Future<void> Function() onApplyDetected;
+  const EditorPage({super.key, required this.state, required this.onApplyDetected});
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -21,8 +21,7 @@ class _EditorPageState extends State<EditorPage> {
     super.initState();
     _state = widget.state;
     _ctrl = TextEditingController(text: _state.ksyText);
-    _ctrl.selection =
-        TextSelection.collapsed(offset: _ctrl.text.length);
+    _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
     _state.addListener(_syncFromState);
   }
 
@@ -30,8 +29,7 @@ class _EditorPageState extends State<EditorPage> {
     // 外部(格式库/持久化)更新了文本时才回填,避免干扰输入
     if (_ctrl.text != _state.ksyText) {
       _ctrl.text = _state.ksyText;
-      _ctrl.selection =
-          TextSelection.collapsed(offset: _ctrl.text.length);
+      _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
     }
   }
 
@@ -44,23 +42,24 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final detected = _state.detectedAsset;
+    final detected = _state.detectedLabel;
+    final detectedAsset = _state.detectedAsset;
     final schemaId = _state.schemaId;
+    // 识别到的格式 id(取文件名,如 network/pcap.ksy -> pcap)与当前 schema 对比
+    final detectedId =
+        detectedAsset?.split('/').last.replaceAll(RegExp(r'\.ksy$'), '');
+    final mismatch = detected != null && detectedId != null &&
+        (schemaId == null || detectedId != schemaId);
+
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
         child: Row(children: [
-          FilledButton.icon(
-            onPressed: widget.onParse,
-            icon: const Icon(Icons.play_arrow, size: 18),
-            label: const Text('解析'),
-          ),
-          const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
                 _state.data == null
-                    ? '数据:未加载'
+                    ? '数据:未加载(右上 📂 或首页示例)'
                     : '数据:${_state.dataName}(${_state.data!.length} 字节)',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
                 overflow: TextOverflow.ellipsis,
@@ -73,21 +72,26 @@ class _EditorPageState extends State<EditorPage> {
                   overflow: TextOverflow.ellipsis),
             ]),
           ),
-          if (detected != null)
-            ActionChip(
-              avatar: const Icon(Icons.auto_awesome, size: 16),
-              label: Text('识别为 ${_state.detectedLabel} · 切换',
-                  style: const TextStyle(fontSize: 11)),
-              onPressed: () async {
-                await _state.applyDetectedSchema();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(
-                          '已切换到 ${_state.detectedLabel} 对应的 .ksy 并重新解析',
-                          style: const TextStyle(fontSize: 13)),
-                      duration: const Duration(seconds: 2)));
-                }
-              },
+          if (detected != null && mismatch)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: ActionChip(
+                avatar: const Icon(Icons.swap_horiz, size: 16),
+                label: Text('载入 $detected 格式',
+                    style: const TextStyle(fontSize: 11)),
+                tooltip: '当前 schema(${schemaId ?? '未知'})与数据不符,'
+                    '点击载入 $detected 对应的 .ksy 并解析',
+                onPressed: () async {
+                  final ok = await widget.onApplyDetected();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(
+                            ok ? '已载入匹配的 .ksy 并解析' : '载入失败(资产缺失)',
+                            style: const TextStyle(fontSize: 13)),
+                        duration: const Duration(seconds: 2)));
+                  }
+                },
+              ),
             ),
         ]),
       ),

@@ -245,13 +245,20 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// 一键切换到识别出的格式并重新解析。
-  Future<void> applyDetectedSchema() async {
+  /// 一键切换到识别出的格式并重新解析。返回是否成功。
+  Future<bool> applyDetectedSchema() async {
     final asset = detectedAsset;
-    if (asset == null) return;
-    ksyText = await rootBundle.loadString('assets/$asset');
+    if (asset == null) return false;
+    final t = _assetCache[asset] ?? await _tryLoadAsset('assets/$asset');
+    if (t == null) {
+      parseError = '识别到的格式资产缺失: $asset';
+      notifyListeners();
+      return false;
+    }
+    ksyText = t;
     await _prefs?.setString('ksy_text', ksyText);
     parse();
+    return true;
   }
 
   /// 当前 .ksy 的 meta.id(用于显示与配错提示)。

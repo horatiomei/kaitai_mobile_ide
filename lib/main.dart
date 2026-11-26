@@ -108,6 +108,15 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+  Future<void> _applyDetected() async {
+    final ok = await _state.applyDetectedSchema();
+    if (ok && MediaQuery.of(context).size.width < 900) {
+      _state.setTab(2); // 切换后直接看解析结果
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final library = LibraryPage(
         state: _state,
         onLoaded: () {
@@ -115,7 +124,7 @@ class _ShellState extends State<Shell> {
             _state.setTab(1);
           }
         });
-    final editor = EditorPage(state: _state, onParse: _parse);
+    final editor = EditorPage(state: _state, onApplyDetected: _applyDetected);
     final parse = ParsePage(state: _state);
 
     final wide = MediaQuery.of(context).size.width >= 900;
@@ -171,7 +180,7 @@ class _ShellState extends State<Shell> {
                 NavigationDestination(
                     icon: Icon(Icons.folder_open_outlined),
                     selectedIcon: Icon(Icons.folder_open),
-                    label: '格式库'),
+                    label: '文件'),
                 NavigationDestination(
                     icon: Icon(Icons.edit_note_outlined),
                     selectedIcon: Icon(Icons.edit_note),
