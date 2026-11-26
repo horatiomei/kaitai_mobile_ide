@@ -28,27 +28,10 @@ class KsyHighlighter extends TextEditingController {
   static final _keyRe =
       RegExp(r'^(\s*(-\s+)?)([A-Za-z_][\w.\-]*)(:)(.*)$');
   static final _valTokRe = RegExp(
-      r"'[^']*'|\"[^\"]*\"|[A-Za-z_][\w.\-]*(?:::[\w\-]+)?"
-      r"|0[xX][0-9a-fA-F]+|-?\d+(?:\.\d+)?|\s+|\S");
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    // 输入法组合中(如拼音预编辑)退回纯文本,保证 IME 体验
-    if (withComposing && value.composing.isValid) {
-      return super.buildTextSpan(
-          context: context, style: style, withComposing: withComposing);
-    }
-    final text = this.text;
-    if (text.length > _plainLimit) {
-      return super.buildTextSpan(
-          context: context, style: style, withComposing: withComposing);
-    }
-    final children = <TextSpan>[];
-    final lines = text.split('\n');
+      r"'[^']*'"
+      r'|"[^"]*"'
+      r'|[A-Za-z_][\w.\-]*(?:::[\w\-]+)?'
+      r'|0[xX][0-9a-fA-F]+|-?\d+(?:\.\d+)?|\s+|\S');
     for (var i = 0; i < lines.length; i++) {
       if (i > 0) children.add(const TextSpan(text: '\n'));
       children.addAll(_lineSpans(lines[i]));
