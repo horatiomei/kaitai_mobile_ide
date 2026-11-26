@@ -31,6 +31,9 @@ class MemorySource implements DataSource {
   @override
   Uint8List slice(int start, int end) =>
       Uint8List.sublistView(data, start, end);
+
+  @override
+  void close() {}
 }
 
 /// 文件数据源:按 256KB 窗口缓存随机读,顺序切片直读文件。
