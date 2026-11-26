@@ -76,7 +76,7 @@ class _ShellState extends State<Shell> {
       if (lower.endsWith('.ksy') ||
           lower.endsWith('.yaml') ||
           lower.endsWith('.yml')) {
-        _state.setKsyText(await File(path).readAsString());
+        _state.setExternalKsy(await File(path).readAsString(), name);
         _toast('已载入 .ksy:$name,点 ▶ 解析');
         return;
       }
@@ -103,6 +103,40 @@ class _ShellState extends State<Shell> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(msg, style: const TextStyle(fontSize: 13)),
         duration: const Duration(seconds: 2)));
+  }
+
+  Future<void> _saveKsy() async {
+    if (!_state.ksyDirty) {
+      _toast('无未保存改动');
+      return;
+    }
+    final defaultName = _state.ksyOriginKind == 'custom'
+        ? (_state.ksyOriginName ?? 'untitled.ksy')
+        : '${_state.schemaId ?? 'untitled'}.ksy';
+    final ctrl = TextEditingController(text: defaultName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('保存到自定义格式库'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+              labelText: '文件名', hintText: 'my_format.ksy'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: const Text('保存')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    final err = await _state.saveToCustom(name);
+    _toast(err == null ? '已保存:$name(文件页·自定义格式库)' : '保存失败:$err');
   }
 
   Future<void> _parse() async {
@@ -162,6 +196,11 @@ class _ShellState extends State<Shell> {
           ),
         ),
         actions: [
+          IconButton(
+              tooltip: _state.ksyDirty ? '保存 .ksy(有未保存改动)' : '保存 .ksy',
+              onPressed: _saveKsy,
+              icon: Icon(Icons.save_outlined,
+                  color: _state.ksyDirty ? Colors.amberAccent : null)),
           IconButton(
               tooltip: '打开文件',
               onPressed: _openFile,

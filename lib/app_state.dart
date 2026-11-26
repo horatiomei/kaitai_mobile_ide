@@ -36,6 +36,11 @@ class AppState extends ChangeNotifier {
   int tab = 0;
   double splitRatio = 0.55; // 解析页:树 / Hex 高度比
 
+  /// 当前 .ksy 的来源:official/sample/custom/external(用于保存策略)
+  String? ksyOriginKind;
+  String? ksyOriginName;
+  bool ksyDirty = false;
+
   SharedPreferences? _prefs;
   Directory? _supportDir;
   Timer? _ksySaveDebounce;
@@ -143,6 +148,9 @@ class AppState extends ChangeNotifier {
       return;
     }
     ksyText = text;
+    ksyOriginKind = 'official';
+    ksyOriginName = rel;
+    ksyDirty = false;
     await _prefs?.setString('ksy_text', ksyText);
     notifyListeners();
   }
@@ -153,6 +161,9 @@ class AppState extends ChangeNotifier {
     final text = _assetCache[rel] ?? await _tryLoadAsset('assets/$rel');
     if (text != null) {
       ksyText = text;
+      ksyOriginKind = 'official';
+      ksyOriginName = rel;
+      ksyDirty = false;
       await _prefs?.setString('ksy_text', ksyText);
     }
     notifyListeners();
@@ -217,6 +228,9 @@ class AppState extends ChangeNotifier {
     if (dir == null) return;
     try {
       ksyText = await File('${dir.path}/$name').readAsString();
+      ksyOriginKind = 'custom';
+      ksyOriginName = name;
+      ksyDirty = false;
       await _prefs?.setString('ksy_text', ksyText);
     } catch (_) {}
     notifyListeners();
@@ -255,6 +269,9 @@ class AppState extends ChangeNotifier {
           await _tryLoadAsset('assets/$schemaAsset');
       if (t != null) {
         ksyText = t;
+        ksyOriginKind = 'sample';
+        ksyOriginName = schemaAsset.split('/').last;
+        ksyDirty = false;
         await _prefs?.setString('ksy_text', ksyText);
         loadedSchema = schemaAsset.split('/').last;
       }
@@ -430,8 +447,41 @@ class AppState extends ChangeNotifier {
   }
 
   void setKsyText(String v) {
+    if (v == ksyText) return;
     ksyText = v;
+    ksyDirty = true;
     _saveKsyDebounced();
     notifyListeners();
+  }
+
+  /// 外部文件打开的 .ksy(不自动归属任何库)。
+  void setExternalKsy(String text, String name) {
+    ksyText = text;
+    ksyOriginKind = 'external';
+    ksyOriginName = name;
+    ksyDirty = false;
+    _prefs?.setString('ksy_text', ksyText);
+    notifyListeners();
+  }
+
+  /// 保存当前 .ksy 到自定义格式库。成功返回 null,失败返回错误信息。
+  Future<String?> saveToCustom(String name) async {
+    final dir = _customDir();
+    if (dir == null) return '无法访问应用存储';
+    var safe = name.trim();
+    if (safe.isEmpty) return '名称为空';
+    safe = safe.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    if (!safe.endsWith('.ksy')) safe += '.ksy';
+    try {
+      await File('${dir.path}/$safe').writeAsString(ksyText);
+    } catch (e) {
+      return '写入失败: $e';
+    }
+    ksyOriginKind = 'custom';
+    ksyOriginName = safe;
+    ksyDirty = false;
+    await _prefs?.setString('ksy_text', ksyText);
+    await rescanCustom();
+    return null;
   }
 }

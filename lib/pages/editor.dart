@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../ksy_highlighter.dart';
 
 class EditorPage extends StatefulWidget {
   final AppState state;
@@ -13,14 +14,14 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> {
-  late final TextEditingController _ctrl;
+  late final KsyHighlighter _ctrl;
   late final AppState _state;
 
   @override
   void initState() {
     super.initState();
     _state = widget.state;
-    _ctrl = TextEditingController(text: _state.ksyText);
+    _ctrl = KsyHighlighter(text: _state.ksyText);
     _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
     _state.addListener(_syncFromState);
   }
