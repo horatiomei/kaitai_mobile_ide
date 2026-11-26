@@ -1,6 +1,7 @@
 /// Kaitai IDE Mobile — 纯 Flutter 实现。
 /// 窄屏:底部 NavigationBar + IndexedStack;宽屏(≥900dp):三栏同屏。
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -62,26 +63,36 @@ class _ShellState extends State<Shell> {
 
   Future<void> _openFile() async {
     try {
-      final res = await FilePicker.platform.pickFiles(withData: true);
+      final res = await FilePicker.platform.pickFiles(withData: false);
       final f = res?.files.single;
       if (f == null) return;
       final name = f.name;
-      final bytes = f.bytes;
-      if (bytes == null) {
-        _toast('未能读取文件内容');
+      final path = f.path;
+      if (path == null) {
+        _toast('未能获取文件路径');
         return;
       }
       final lower = name.toLowerCase();
       if (lower.endsWith('.ksy') ||
           lower.endsWith('.yaml') ||
           lower.endsWith('.yml')) {
-        _state.setKsyText(utf8.decode(bytes, allowMalformed: true));
-        _toast('已载入 .ksy:$name');
-      } else {
-        _state.setData(name, bytes);
-        _state.parse();
-        _toast('已加载 ${name}(${bytes.length} 字节)并解析');
+        _state.setKsyText(await File(path).readAsString());
+        _toast('已载入 .ksy:$name,点 ▶ 解析');
+        return;
       }
+      _toast('加载中:$name(${f.size} 字节)…');
+      await _state.loadDataFile(path, name, f.size);
+      if (_state.source == null) {
+        _toast(_state.parseError ?? '加载失败');
+        return;
+      }
+      _toast('解析中…');
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      _state.parse();
+      if (MediaQuery.of(context).size.width < 900) _state.setTab(2);
+      _toast(_state.parseError == null
+          ? '解析完成 ✔(${_state.sourceLen} 字节,${_state.sourceKind})'
+          : '解析失败:${_state.parseError}');
     } catch (e) {
       _toast('打开文件失败:$e');
     }
@@ -94,7 +105,13 @@ class _ShellState extends State<Shell> {
         duration: const Duration(seconds: 2)));
   }
 
-  void _parse() {
+  Future<void> _parse() async {
+    if (_state.source == null) {
+      _toast('尚未加载数据:先 📂 打开文件');
+      return;
+    }
+    _toast('解析中…');
+    await Future<void>.delayed(const Duration(milliseconds: 60));
     _state.parse();
     if (MediaQuery.of(context).size.width < 900) {
       _state.setTab(2);

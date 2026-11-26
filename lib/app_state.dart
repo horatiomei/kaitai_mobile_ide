@@ -1,4 +1,5 @@
-/// 应用状态中心:格式库注册表、数据、解析结果、选中节点、持久化。
+/// 应用状态中心:格式库注册表、数据源(内存/文件)、解析结果、
+/// 选中节点、自定义 .ksy 目录、持久化。
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'engine/ksy_engine.dart';
 import 'engine/node.dart';
+import 'engine/source.dart';
 
 class FormatEntry {
   final String path;
@@ -20,15 +22,89 @@ class FormatEntry {
 
 class AppState extends ChangeNotifier {
   String ksyText = '';
-  Uint8List? data;
+  Uint8List? data; // 小文件时驻留内存(兼持久化)
+  DataSource? source; // 统一数据源(内存或文件窗口)
+  int sourceLen = 0;
+  String sourceKind = ''; // '内存' | '文件'
   String dataName = '';
   Node? root;
   String? parseError;
   Node? selected;
   List<FormatEntry> formats = [];
   bool formatsLoaded = false;
+  List<FormatEntry> customFormats = [];
   int tab = 0;
   double splitRatio = 0.55; // 解析页:树 / Hex 高度比
+
+  SharedPreferences? _prefs;
+  Directory? _supportDir;
+  Timer? _ksySaveDebounce;
+
+  static const int maxPersistData = 8 * 1024 * 1024;
+  static const int maxHexBytes = 64 * 1024 * 1024; // Hex 视图上限
+  static const int fileBackedThreshold = 50 * 1024 * 1024; // >50MB 走文件源
+  static const int bigFieldCap = 16 * 1024 * 1024;
+
+  /// 启动初始化:恢复持久化状态 + 载入格式库 bundle + 扫描自定义目录。
+  Future<void> init() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      _supportDir = await getApplicationSupportDirectory();
+    } catch (_) {}
+    try {
+      ksyText = await rootBundle.loadString('assets/samples/demo_custom.ksy');
+    } catch (_) {}
+    final p = _prefs;
+    if (p != null) {
+      final saved = p.getString('ksy_text');
+      if (saved != null && saved.isNotEmpty) ksyText = saved;
+      tab = (p.getInt('tab') ?? 0).clamp(0, 2);
+      splitRatio = (p.getDouble('split_ratio') ?? 0.55).clamp(0.12, 0.88);
+      final dataName = p.getString('data_name');
+      if (dataName != null && dataName.isNotEmpty && _supportDir != null) {
+        try {
+          final f = File('${_supportDir!.path}/last_data.bin');
+          if (await f.exists()) {
+            final b = await f.readAsBytes();
+            if (b.length <= maxPersistData && b.isNotEmpty) {
+              setData(dataName, b);
+            }
+          }
+        } catch (_) {}
+      }
+    }
+    await loadFormats();
+    await rescanCustom();
+    notifyListeners();
+  }
+
+  // ---------------- 持久化 ----------------
+  void _saveKsyDebounced() {
+    _ksySaveDebounce?.cancel();
+    _ksySaveDebounce = Timer(const Duration(milliseconds: 800), () async {
+      await _prefs?.setString('ksy_text', ksyText);
+    });
+  }
+
+  Future<void> _persistData() async {
+    await _prefs?.setString('data_name', dataName);
+    final dir = _supportDir;
+    if (dir == null) return;
+    try {
+      final f = File('${dir.path}/last_data.bin');
+      if (data != null && data!.length <= maxPersistData) {
+        await f.writeAsBytes(data!);
+      } else if (await f.exists()) {
+        await f.delete(); // 大文件不持久化
+      }
+    } catch (_) {}
+  }
+
+  void setTab(int i) {
+    tab = i;
+    _prefs?.setInt('tab', i);
+    notifyListeners();
+  }
 
   void setSplitRatio(double v) {
     splitRatio = v;
@@ -36,47 +112,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  SharedPreferences? _prefs;
-  Directory? _supportDir;
-  Timer? _ksySaveDebounce;
-
-  static const int maxPersistData = 8 * 1024 * 1024;
-  static const int maxHexBytes = 4 * 1024 * 1024;
-
-  /// 启动初始化:恢复持久化状态 + 加载格式库索引。
-  Future<void> init() async {
-    try {
-      _prefs = await SharedPreferences.getInstance();
-      _supportDir = await getApplicationSupportDirectory();
-    } catch (_) {}
-    // 默认 schema(内置演示),再被持久化内容覆盖
-    try {
-      ksyText =
-          await rootBundle.loadString('assets/samples/demo_custom.ksy');
-    } catch (_) {}
-    final p = _prefs;
-    if (p != null) {
-      final saved = p.getString('ksy_text');
-      if (saved != null && saved.isNotEmpty) ksyText = saved;
-      tab = (p.getInt('tab') ?? 0).clamp(0, 2);
-      splitRatio = (p.getDouble('split_ratio') ?? 0.55).clamp(0.15, 0.85);
-      final dataName = p.getString('data_name');
-      if (dataName != null && dataName.isNotEmpty && _supportDir != null) {
-        try {
-          final f = File('${_supportDir!.path}/last_data.bin');
-          if (await f.exists()) {
-            final b = await f.readAsBytes();
-            if (b.length <= maxPersistData) {
-              data = b;
-              this.dataName = dataName;
-            }
-          }
-        } catch (_) {}
-      }
-    }
-    await loadFormats();
-    notifyListeners();
-  }
+  // ---------------- 格式库(bundle) ----------------
+  final Map<String, String> _assetCache = {};
 
   Future<void> loadFormats() async {
     try {
@@ -98,39 +135,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---------------- 持久化 ----------------
-  void _saveKsyDebounced() {
-    _ksySaveDebounce?.cancel();
-    _ksySaveDebounce = Timer(const Duration(milliseconds: 800), () async {
-      await _prefs?.setString('ksy_text', ksyText);
-    });
-  }
-
-  Future<void> _persistData() async {
-    await _prefs?.setString('data_name', dataName);
-    final dir = _supportDir;
-    if (dir == null) return;
-    try {
-      final f = File('${dir.path}/last_data.bin');
-      if (data != null && data!.length <= maxPersistData) {
-        await f.writeAsBytes(data!);
-      } else if (await f.exists()) {
-        await f.delete();
-      }
-    } catch (_) {}
-  }
-
-  void setTab(int i) {
-    tab = i;
-    _prefs?.setInt('tab', i);
-    notifyListeners();
-  }
-
-  // ---------------- 格式库 ----------------
   Future<void> loadFormatAsset(String rel) async {
     final text = _assetCache[rel];
     if (text == null) {
-      parseError = '内置格式库中未找到 $rel(资产未打包?)';
+      parseError = '内置格式库中未找到 $rel';
       notifyListeners();
       return;
     }
@@ -142,51 +150,11 @@ class AppState extends ChangeNotifier {
   /// 通用 .ksy 加载:优先内存注册表,回退资产文件。
   Future<void> loadKsyAsset(String assetPath) async {
     final rel = assetPath.replaceFirst(RegExp(r'^assets/'), '');
-    final text = _assetCache[rel];
+    final text = _assetCache[rel] ?? await _tryLoadAsset('assets/$rel');
     if (text != null) {
       ksyText = text;
-    } else {
-      ksyText = await rootBundle.loadString('assets/$assetPath');
+      await _prefs?.setString('ksy_text', ksyText);
     }
-    await _prefs?.setString('ksy_text', ksyText);
-    notifyListeners();
-  }
-
-  /// 加载示例数据;schemaAsset 非空时自动配对 .ksy。
-  /// 返回实际加载到的 schema 名(失败返回 null,由调用方提示)。
-  Future<String?> loadSampleAsset(String name, {String? schemaAsset}) async {
-    final b = await rootBundle.load('assets/samples/$name');
-    data = b.buffer.asUint8List();
-    dataName = name;
-    root = null;
-    parseError = null;
-    selected = null;
-    String? loadedSchema;
-    if (schemaAsset != null) {
-      // 优先内存注册表(formats/ 已不再是独立资产目录)
-      final t = _assetCache[schemaAsset] ??
-          await _tryLoadAsset('assets/$schemaAsset');
-      if (t != null) {
-        ksyText = t;
-        await _prefs?.setString('ksy_text', ksyText);
-        loadedSchema = schemaAsset.split('/').last;
-      }
-    }
-    detectFormat();
-    await _persistData();
-    notifyListeners();
-    return loadedSchema;
-  }
-
-  // ---------------- 数据 ----------------
-  void setData(String name, Uint8List b) {
-    data = b;
-    dataName = name;
-    root = null;
-    parseError = null;
-    selected = null;
-    detectFormat();
-    _persistData();
     notifyListeners();
   }
 
@@ -198,23 +166,120 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // ---------------- 自定义 .ksy 目录 ----------------
+  Directory? _customDir() {
+    final d = _supportDir;
+    return d == null ? null : Directory('${d.path}/custom');
+  }
+
+  Future<void> rescanCustom() async {
+    final dir = _customDir();
+    if (dir == null) return;
+    try {
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      final out = <FormatEntry>[];
+      await for (final e in dir.list()) {
+        if (e is File &&
+            (e.path.endsWith('.ksy') ||
+                e.path.endsWith('.yaml') ||
+                e.path.endsWith('.yml'))) {
+          out.add(
+              FormatEntry(e.path.split('/').last, await e.length()));
+        }
+      }
+      out.sort((a, b) => a.path.compareTo(b.path));
+      customFormats = out;
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> addCustomKsy(String name, Uint8List bytes) async {
+    final dir = _customDir();
+    if (dir == null) return;
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    await File('${dir.path}/$safe').writeAsBytes(bytes);
+    await rescanCustom();
+  }
+
+  Future<void> deleteCustom(String name) async {
+    final dir = _customDir();
+    if (dir == null) return;
+    try {
+      await File('${dir.path}/$name').delete();
+    } catch (_) {}
+    await rescanCustom();
+  }
+
+  Future<void> loadCustom(String name) async {
+    final dir = _customDir();
+    if (dir == null) return;
+    try {
+      ksyText = await File('${dir.path}/$name').readAsString();
+      await _prefs?.setString('ksy_text', ksyText);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  // ---------------- 数据 ----------------
+  void setData(String name, Uint8List b) {
+    data = b;
+    source = MemorySource(b);
+    sourceLen = b.length;
+    sourceKind = '内存';
+    dataName = name;
+    root = null;
+    parseError = null;
+    selected = null;
+    detectFormat();
+    _persistData();
+    notifyListeners();
+  }
+
+  /// 大文件入口:>50MB 不进内存,走 FileSource 窗口读。
+  Future<void> loadDataFile(String path, String name, int size) async {
+    try {
+      if (size > fileBackedThreshold) {
+        source?.close(); // 关闭旧文件句柄
+        source = FileSource.open(path);
+        sourceKind = '文件';
+        data = null;
+      } else {
+        final b = await File(path).readAsBytes();
+        data = b;
+        source = MemorySource(b);
+        sourceKind = '内存';
+      }
+      sourceLen = size;
+      dataName = name;
+      root = null;
+      parseError = null;
+      selected = null;
+      detectFormat();
+      notifyListeners();
+    } catch (e) {
+      parseError = '文件加载失败: $e';
+      notifyListeners();
+    }
+  }
+
   // ---------------- 魔数识别 ----------------
-  /// 常见格式的文件头 -> 内置 .ksy
   static const _magics = <List<Object>>[
-    [0xd4, 0xc3, 0xb2, 0xa1, 'PCAP(小端)', 'formats/network/pcap.ksy'],
-    [0xa1, 0xb2, 0xc3, 0xd4, 'PCAP(大端)', 'formats/network/pcap.ksy'],
-    [0x4d, 0x3c, 0xb2, 0xa1, 'PCAP(纳秒)', 'formats/network/pcap.ksy'],
-    [0xa1, 0xb2, 0x3c, 0x4d, 'PCAP(纳秒)', 'formats/network/pcap.ksy'],
-    [0x50, 0x4b, 0x03, 0x04, 'ZIP', 'formats/archive/zip.ksy'],
-    [0x89, 0x50, 0x4e, 0x47, 'PNG', 'formats/image/png.ksy'],
-    [0x1f, 0x8b, 'GZIP', 'formats/archive/gzip.ksy'],
-    [0x7f, 0x45, 0x4c, 0x46, 'ELF', 'formats/executable/elf.ksy'],
-    [0x4d, 0x5a, 'PE/EXE', 'formats/executable/microsoft_pe.ksy'],
-    [0xff, 0xd8, 0xff, 'JPEG', 'formats/image/jpeg.ksy'],
-    [0x47, 0x49, 0x46, 0x38, 'GIF', 'formats/image/gif.ksy'],
-    [0x42, 0x4d, 'BMP', 'formats/image/bmp.ksy'],
-    [0xca, 0xfe, 0xba, 0xbe, 'Java class', 'formats/executable/java_class.ksy'],
-    [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 'SQLite', 'formats/database/sqlite3.ksy'],
+    [0xd4, 0xc3, 0xb2, 0xa1, 'PCAP(小端)', 'network/pcap.ksy'],
+    [0xa1, 0xb2, 0xc3, 0xd4, 'PCAP(大端)', 'network/pcap.ksy'],
+    [0x4d, 0x3c, 0xb2, 0xa1, 'PCAP(纳秒)', 'network/pcap.ksy'],
+    [0xa1, 0xb2, 0x3c, 0x4d, 'PCAP(纳秒)', 'network/pcap.ksy'],
+    [0x50, 0x4b, 0x03, 0x04, 'ZIP', 'archive/zip.ksy'],
+    [0x89, 0x50, 0x4e, 0x47, 'PNG', 'image/png.ksy'],
+    [0x1f, 0x8b, 'GZIP', 'archive/gzip.ksy'],
+    [0x7f, 0x45, 0x4c, 0x46, 'ELF', 'executable/elf.ksy'],
+    [0x4d, 0x5a, 'PE/EXE', 'executable/microsoft_pe.ksy'],
+    [0xff, 0xd8, 0xff, 'JPEG', 'image/jpeg.ksy'],
+    [0x47, 0x49, 0x46, 0x38, 'GIF', 'image/gif.ksy'],
+    [0x42, 0x4d, 'BMP', 'image/bmp.ksy'],
+    [0xca, 0xfe, 0xba, 0xbe, 'Java class', 'executable/java_class.ksy'],
+    [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 'SQLite', 'database/sqlite3.ksy'],
   ];
 
   String? detectedLabel;
@@ -223,23 +288,21 @@ class AppState extends ChangeNotifier {
   void detectFormat() {
     detectedLabel = null;
     detectedAsset = null;
-    final b = data;
-    if (b == null || b.isEmpty) return;
+    final s = source;
+    if (s == null || s.length == 0) return;
     for (final m in _magics) {
-      final sig = m.sublist(0, m.length - 2).cast<int>();
-      final label = m[m.length - 2] as String;
-      final asset = m[m.length - 1] as String;
-      if (b.length < sig.length) continue;
+      final sigLen = m.length - 2;
+      if (s.length < sigLen) continue;
       var ok = true;
-      for (var i = 0; i < sig.length; i++) {
-        if (b[i] != sig[i]) {
+      for (var i = 0; i < sigLen; i++) {
+        if (s.u8(i) != (m[i] as int)) {
           ok = false;
           break;
         }
       }
       if (ok) {
-        detectedLabel = label;
-        detectedAsset = asset;
+        detectedLabel = m[sigLen] as String;
+        detectedAsset = m[sigLen + 1] as String;
         return;
       }
     }
@@ -261,7 +324,7 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  /// 当前 .ksy 的 meta.id(用于显示与配错提示)。
+  /// 当前 .ksy 的 meta.id。
   String? get schemaId {
     final i = ksyText.indexOf('meta:');
     if (i < 0) return null;
@@ -274,17 +337,18 @@ class AppState extends ChangeNotifier {
 
   // ---------------- 解析 ----------------
   void parse() {
-    if (data == null) {
+    final s = source;
+    if (s == null) {
       root = null;
-      parseError = '尚未加载数据文件:请先在顶部 📂 选择二进制文件';
+      parseError = '尚未加载数据文件:请先在右上 📂 选择文件';
       notifyListeners();
       return;
     }
     try {
       final schema = loadKsy(ksyText);
-      final itp = Interpreter(
+      final itp = Interpreter.withSource(
         schema,
-        data!,
+        s,
         loader: (p) => _assetCache['$p.ksy'],
       );
       final r = itp.parse();
@@ -302,8 +366,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  final Map<String, String> _assetCache = {};
-
   // ---------------- 选择 ----------------
   void select(Node? n) {
     selected = n;
@@ -319,8 +381,7 @@ class AppState extends ChangeNotifier {
       final n = stack.removeLast();
       if (n.start != null && n.end != null && n.start! <= off && off < n.end!) {
         final bs = n.end! - n.start!;
-        final bsBest =
-            best == null ? 1 << 62 : best.end! - best.start!;
+        final bsBest = best == null ? 1 << 62 : best.end! - best.start!;
         if (bs <= bsBest) best = n;
       }
       stack.addAll(n.children);
@@ -334,7 +395,7 @@ class AppState extends ChangeNotifier {
     if (r == null) return null;
     return const JsonEncoder.withIndent('  ').convert({
       'file': dataName,
-      'size': data?.length ?? 0,
+      'size': sourceLen,
       'parse_error': parseError,
       'tree': r.toJson(),
     });

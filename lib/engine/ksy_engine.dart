@@ -13,6 +13,7 @@ import 'package:yaml/yaml.dart';
 
 import 'expr.dart';
 import 'node.dart';
+import 'source.dart';
 
 const int maxNodes = 120000;
 
@@ -72,7 +73,7 @@ class ParseResult {
 typedef ModuleLoader = String? Function(String path);
 
 class Interpreter {
-  final Uint8List data;
+  final DataSource source;
   final ModuleLoader? loader;
   final Map<String, _Module> modules = {};
   final Map<String, dynamic> rootSchema;
@@ -80,11 +81,22 @@ class Interpreter {
   String? rootMid;
   int _nodeCount = 0;
 
-  Interpreter(Map<dynamic, dynamic> schema, this.data, {this.loader})
+  /// 小文件/测试:直接给字节。
+  Interpreter(Map<dynamic, dynamic> schema, Uint8List data,
+      {ModuleLoader? loader, int? maxNodes})
+      : this.withSource(schema, MemorySource(data),
+            loader: loader, maxNodes: maxNodes);
+
+  /// 大文件:FileSource 按窗口随机读,无需整体入内存。
+  Interpreter.withSource(Map<dynamic, dynamic> schema, this.source,
+      {this.loader, int? maxNodes})
       : rootSchema = _plain(schema) {
+    if (maxNodes != null) _maxNodes = maxNodes;
     // 注册根模块(gallery 的主体类型/枚举大多在文件顶层)
     _loadModule(rootSchema, null);
   }
+
+  int _maxNodes = maxNodes;
 
   // ------------------------------------------------------------------
   // YAML 归一化(YamlMap -> 普通 Map/List)
@@ -256,12 +268,12 @@ class Interpreter {
     };
     final meta = _asMap(rootSchema['meta']);
     rootNode = Node(meta['id']?.toString() ?? 'root', NodeKind.struct,
-        start: 0, end: data.length);
+        start: 0, end: source.length);
     _nodeCount = 1;
     String? err;
     final scope = NodeScope(this, rootNode);
     try {
-      _parseFields(rootTd, rootMid, scope, 0, data.length, rootNode, null, null);
+      _parseFields(rootTd, rootMid, scope, 0, source.length, rootNode, null, null);
       _parseInstances(rootTd, rootMid, scope, rootNode, null);
     } on KsyError catch (e) {
       err = e.msg;
@@ -483,16 +495,23 @@ class Interpreter {
     // ---- 原始字节 ----
     if (base == 'bytes' || (base == null && (sizeSpec != null || expected != null))) {
       if (pos > fEnd) throw KsyError('边界错误');
-      var raw = Uint8List.sublistView(data, pos, fEnd);
-      _checkContents(spec, raw, fid, expected);
-      raw = _applyProcess(spec, raw, fid);
+      final total = fEnd - pos;
+      const bigCap = 16 << 20; // >16MB 的字节块仅驻留头部 64KB
+      final keep = total > bigCap ? 65536 : total;
+      var raw = source.slice(pos, pos + keep);
+      final truncated = keep < total;
+      _checkContents(spec, raw, fid, truncated ? null : expected);
+      String tl;
+      if (truncated) {
+        tl = 'bytes(截断,共 $total B)'; // 超大块跳过 process,防内存放大
+      } else {
+        final processed = _applyProcess(spec, raw, fid);
+        raw = processed;
+        tl = identical(raw, processed) ? 'bytes' : 'bytes (zlib)';
+      }
       return (
         Node(fid, NodeKind.bytes,
-            start: pos,
-            end: fEnd,
-            value: raw,
-            typeLabel: 'bytes',
-            doc: doc),
+            start: pos, end: fEnd, value: raw, typeLabel: tl, doc: doc),
         fEnd
       );
     }
@@ -507,30 +526,41 @@ class Interpreter {
         final term =
             (spec['terminator'] is num) ? (spec['terminator'] as num).toInt() : 0;
         int idx = -1;
-        for (var i = pos; i < fEnd && i < data.length; i++) {
-          if (data[i] == (term & 0xFF)) {
+        final searchLimit =
+            (fEnd - pos) > (16 << 20) ? pos + (16 << 20) : fEnd;
+        for (var i = pos; i < searchLimit && i < source.length; i++) {
+          if (source.u8(i) == (term & 0xFF)) {
             idx = i;
             break;
           }
         }
-        if (idx < 0) throw KsyError('未找到字符串终止符 $term');
+        if (idx < 0) {
+          throw KsyError('未找到字符串终止符 $term(搜索窗口 16MB)');
+        }
         final consume = spec['consume'] is bool ? spec['consume'] as bool : true;
         final stop = consume ? idx + 1 : idx;
-        final v = _decode(Uint8List.sublistView(data, pos, idx), enc);
+        final decEnd = (idx - pos) > (1 << 20) ? pos + (1 << 20) : idx;
+        final v = _decode(source.slice(pos, decEnd), enc);
+        final tl = 'str($enc)${(idx - pos) > (1 << 20) ? '(截断)' : ''}';
         return (
           Node(fid, NodeKind.string,
               start: pos,
-              end: pos > stop ? pos : stop,
+              end: stop,
               value: v,
-              typeLabel: 'str($enc)',
+              typeLabel: tl,
               doc: doc),
-          pos > stop ? pos : stop
+          stop
         );
       }
-      final v = _decode(Uint8List.sublistView(data, pos, fEnd), enc);
+      final decEnd =
+          (fEnd - pos) > (1 << 20) ? pos + (1 << 20) : fEnd;
+      final v = _decode(source.slice(pos, decEnd), enc);
       return (
         Node(fid, NodeKind.string,
-            start: pos, end: fEnd, value: v, typeLabel: 'str($enc)', doc: doc),
+            start: pos, end: fEnd,
+            value: v,
+            typeLabel: 'str($enc)${(fEnd - pos) > (1 << 20) ? '(截断)' : ''}',
+            doc: doc),
         fEnd
       );
     }
@@ -545,7 +575,7 @@ class Interpreter {
         throw KsyError('数据不足(读 $base 需要 $byteLen 字节,'
             '仅剩 ${end - pos}) @offset $pos');
       }
-      final chunk = Uint8List.sublistView(data, pos, fEnd2);
+      final chunk = source.slice(pos, fEnd2);
       final endian = forced ?? defaultEndian ?? 'be';
       final order =
           endian == 'le' ? Endian.little : Endian.big;
@@ -647,12 +677,12 @@ class Interpreter {
       if (spec['pos'] != null) {
         pos = _evalInt(spec['pos'], outerScope, tdModule, 'pos $iid');
       }
-      if (pos > data.length) {
+      if (pos > source.length) {
         owner.children.add(Node(iid, NodeKind.value,
             error: 'pos $pos 超出文件', isInstance: true));
         return;
       }
-      var fEnd = data.length;
+      var fEnd = source.length;
       if (spec['size'] != null) {
         fEnd = pos + _evalInt(spec['size'], outerScope, tdModule, 'size $iid');
       }
@@ -711,14 +741,14 @@ class Interpreter {
     var val = 0;
     var need = n;
     var bit = curBit;
-    final limit = end < data.length ? end : data.length;
+    final limit = end < source.length ? end : source.length;
     while (need > 0) {
       final byteI = bit ~/ 8;
       if (byteI >= limit) throw KsyError('位数据不足 @byte $byteI');
       final off = bit % 8;
       final avail = 8 - off;
       final take = need < avail ? need : avail;
-      final b = data[byteI];
+      final b = source.u8(byteI);
       val = (val << take) | ((b >> (avail - take)) & ((1 << take) - 1));
       bit += take;
       need -= take;

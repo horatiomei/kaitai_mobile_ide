@@ -48,27 +48,28 @@ class _HexPageState extends State<HexPage> {
   }
 
   int get _rowCount {
-    final d = widget.state.data;
-    if (d == null) return 0;
-    final capped =
-        d.length > AppState.maxHexBytes ? AppState.maxHexBytes : d.length;
+    final s = widget.state;
+    if (s.source == null) return 0;
+    final capped = s.sourceLen > AppState.maxHexBytes
+        ? AppState.maxHexBytes
+        : s.sourceLen;
     return (capped + 15) ~/ 16;
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
-    final d = s.data;
+    final has = s.source != null;
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
         child: Row(children: [
           Expanded(
             child: Text(
-              d == null
+              !has
                   ? '未加载数据'
-                  : '${s.dataName} · ${d.length} B'
-                      '${d.length > AppState.maxHexBytes ? '(已截断至 4MB)' : ''}'
+                  : '${s.dataName} · ${s.sourceLen} B(${s.sourceKind})'
+                      '${s.sourceLen > AppState.maxHexBytes ? '(Hex 截断至 64MB,可用跳转)' : ''}'
                       ' · 选中:${s.selected?.id ?? '无'}',
               style: TextStyle(fontSize: 11.5, color: Colors.grey.shade500),
               overflow: TextOverflow.ellipsis,
@@ -95,7 +96,7 @@ class _HexPageState extends State<HexPage> {
       Expanded(
         child: Container(
           color: const Color(0xFF0d1117),
-          child: d == null
+          child: !has
               ? const Center(
                   child: Text('未加载数据',
                       style: TextStyle(color: Colors.grey)))
@@ -103,17 +104,19 @@ class _HexPageState extends State<HexPage> {
                   controller: _ctrl,
                   itemExtent: _rowH,
                   itemCount: _rowCount,
-                  itemBuilder: (context, row) => _hexRow(d, row),
+                  itemBuilder: (context, row) => _hexRow(row),
                 ),
         ),
       ),
     ]);
   }
 
-  Widget _hexRow(Uint8ListLike d, int row) {
+  Widget _hexRow(int row) {
     final s = widget.state;
+    final src = s.source!;
     final off = row * 16;
-    final end = math.min(d.length, off + 16);
+    final end = math.min(s.sourceLen, off + 16);
+    final chunk = src.slice(off, end); // 内存源为视图;文件源为窗口读
     final sel = s.selected;
     final selStart = sel?.start;
     final selEnd = sel?.end;
@@ -125,8 +128,8 @@ class _HexPageState extends State<HexPage> {
     ];
     for (var i = off; i < off + 16; i++) {
       String hex;
-      if (i < d.length) {
-        hex = d[i].toRadixString(16).padLeft(2, '0');
+      if (i < end) {
+        hex = chunk[i - off].toRadixString(16).padLeft(2, '0');
       } else {
         hex = '  ';
       }
@@ -140,7 +143,7 @@ class _HexPageState extends State<HexPage> {
         style: TextStyle(
           color: inRange
               ? Colors.white
-              : (i < d.length ? const Color(0xFFd8e0ea) : Colors.transparent),
+              : (i < end ? const Color(0xFFd8e0ea) : Colors.transparent),
           backgroundColor: inRange
               ? (first
                   ? const Color(0xFF3e6cb0)
@@ -150,11 +153,9 @@ class _HexPageState extends State<HexPage> {
       ));
     }
     final ascii = StringBuffer();
-    for (var i = off; i < off + 16; i++) {
-      if (i < d.length) {
-        final b = d[i];
-        ascii.write(b >= 32 && b < 127 ? String.fromCharCode(b) : '.');
-      }
+    for (var i = off; i < end; i++) {
+      final b = chunk[i - off];
+      ascii.write(b >= 32 && b < 127 ? String.fromCharCode(b) : '.');
     }
     spans.add(TextSpan(
         text: ' |$ascii|', style: TextStyle(color: Colors.grey.shade500)));
@@ -183,14 +184,14 @@ class _HexPageState extends State<HexPage> {
   void _doJump() {
     final s = widget.state;
     final raw = _jump.text.trim().toLowerCase();
-    if (raw.isEmpty || s.data == null) return;
+    if (raw.isEmpty || s.source == null) return;
     int? off;
     if (raw.startsWith('0x')) {
       off = int.tryParse(raw.substring(2), radix: 16);
     } else {
       off = int.tryParse(raw, radix: 16) ?? int.tryParse(raw);
     }
-    if (off == null || off >= s.data!.length) {
+    if (off == null || off >= s.sourceLen) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('offset 超出数据范围'),
           duration: Duration(seconds: 2)));
@@ -206,4 +207,3 @@ class _HexPageState extends State<HexPage> {
   }
 }
 
-typedef Uint8ListLike = List<int>;

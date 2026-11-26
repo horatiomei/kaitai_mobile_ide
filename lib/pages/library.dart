@@ -1,4 +1,5 @@
-/// 文件页:示例文件 + 官方格式库(同级折叠),搜索时平铺命中项。
+/// 文件页:示例文件 + 官方格式库 + 自定义格式库(同级折叠),搜索时平铺命中项。
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -60,6 +61,7 @@ class _LibraryPageState extends State<LibraryPage> {
             : [
                 _samplesTile(context),
                 _officialTile(context),
+                _customTile(context),
               ]),
       ),
     ]);
@@ -119,6 +121,87 @@ class _LibraryPageState extends State<LibraryPage> {
                   _toast(context, loaded == null
                       ? '⚠ 已加载数据,但配对 schema 加载失败$pair'
                       : '已加载 ${e.key}$pair,点 ▶ 解析');
+                }
+                widget.onLoaded?.call();
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- 自定义格式库 ----------------
+  Widget _customTile(BuildContext context) {
+    final s = widget.state;
+    return Theme(
+      data: _noDivider(context),
+      child: ExpansionTile(
+        maintainState: true,
+        iconColor: Colors.blueAccent,
+        collapsedIconColor: Colors.blueAccent,
+        leading: const Icon(Icons.folder_copy_outlined,
+            color: Colors.tealAccent, size: 22),
+        title: Text('自定义格式库 (${s.customFormats.length})',
+            style:
+                const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold)),
+        subtitle: Text('保存于应用目录,重启仍在;点 ➕ 从手机添加 .ksy',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+        children: [
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.add_circle_outline,
+                color: Colors.tealAccent, size: 20),
+            title: const Text('从手机添加 .ksy / .yaml',
+                style: TextStyle(fontSize: 13)),
+            onTap: () async {
+              try {
+                final res = await FilePicker.platform.pickFiles(
+                    allowMultiple: true, withData: true, type: FileType.any);
+                if (res == null) return;
+                var added = 0;
+                for (final f in res.files) {
+                  final n = f.name.toLowerCase();
+                  if (f.bytes == null ||
+                      !(n.endsWith('.ksy') ||
+                          n.endsWith('.yaml') ||
+                          n.endsWith('.yml'))) {
+                    continue;
+                  }
+                  await s.addCustomKsy(f.name, f.bytes!);
+                  added++;
+                }
+                if (context.mounted) {
+                  _toast(context, added == 0 ? '未选择 .ksy 文件' : '已添加 $added 个');
+                }
+              } catch (e) {
+                if (context.mounted) _toast(context, '添加失败: $e');
+              }
+            },
+          ),
+          for (final f in s.customFormats)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.insert_drive_file_outlined,
+                  color: Colors.tealAccent, size: 18),
+              title: Text(f.path,
+                  style: const TextStyle(
+                      fontSize: 12.5, fontFamily: 'monospace')),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${f.size ~/ 1024}K',
+                    style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  onPressed: () async {
+                    await s.deleteCustom(f.path);
+                    if (context.mounted) _toast(context, '已删除 ${f.path}');
+                  },
+                ),
+              ]),
+              onTap: () async {
+                await s.loadCustom(f.path);
+                if (context.mounted) {
+                  _toast(context, '已加载 ${f.path},到「定义」页 ▶ 解析');
                 }
                 widget.onLoaded?.call();
               },

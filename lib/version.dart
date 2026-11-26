@@ -1,3 +1,3 @@
 /// 应用版本(与 pubspec.yaml 保持一致)。
-const String appVersion = '0.2.6';
-const String appBuild = '8';
+const String appVersion = '0.3.0';
+const String appBuild = '9';
