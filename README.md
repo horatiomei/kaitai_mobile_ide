@@ -33,14 +33,80 @@ flutter run                            # 桌面/设备调试
 flutter build apk --release --target-platform android-arm64
 ```
 
-## 发版
+## 确认代码 → 发布版本(标准流程)
 
-推 `v*` 标签 → GitHub Actions 自动:analyze → 引擎测试 → 构建 arm64 APK →
-创建 Release 并附上 APK(工作流见 `.github/workflows/build-apk.yml`)。
+### 0. 版本号三处同步(最容易漏)
+
+`pubspec.yaml`、`lib/version.dart`、git 标签名三者必须一致:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+V=0.2.6; N=8        # 版本号 与 构建号(每次发布 +1)
+sed -i "s/^version: .*/version: $V+$N/" pubspec.yaml
+sed -i "s/const String appVersion = '.*';/const String appVersion = '$V';/" lib/version.dart
+sed -i "s/const String appBuild = '.*';/const String appBuild = '$N';/" lib/version.dart
+grep -E "^version" pubspec.yaml && cat lib/version.dart   # 核对
 ```
+
+### 1. 确认代码
+
+```bash
+flutter analyze                      # 0 error 才继续(warning 不阻断)
+flutter test test/engine_test.dart   # 引擎 6 项全绿
+```
+
+本地没装 Flutter 时可跳过,直接靠 CI 兜底(push 后看 Actions)。
+
+### 2. 提交推送
+
+```bash
+git add -A
+git commit -m "feat: 本次改动摘要"
+git push origin main
+```
+
+### 3. 打标签触发发布
+
+```bash
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+推 `v*` 标签 → CI 自动执行:analyze → 引擎测试 → 构建 arm64 APK →
+创建 Release 并附上 APK(工作流:`.github/workflows/build-apk.yml`)。
+
+构建失败需要重发时,修复后**删除并重打**标签:
+
+```bash
+git tag -f vX.Y.Z && git push -f origin vX.Y.Z
+```
+
+### 4. 确认 CI 结果
+
+网页:仓库 **Actions** 页 → 最新 "Build APK" run → 绿勾后去 **Releases** 看资产。
+
+命令行(二选一):
+
+```bash
+gh run list --workflow build-apk.yml --limit 3 && gh run watch
+```
+
+```bash
+# 纯 curl(token 需 Actions:read)
+curl -s -H "Authorization: Bearer $GH_TOKEN" \
+  "https://api.github.com/repos/horatiomei/kaitai_mobile_ide/actions/runs?per_page=1" \
+  | python3 -c "import json,sys; r=json.load(sys.stdin)['workflow_runs'][0]; \
+print(r['head_sha'][:7], r['status'], r['conclusion'])"
+```
+
+失败时:点开 run → 失败 job → 日志;按报错修复后回到第 2 步,再重打标签(第 3 步)。
+
+### 5. 安装前验收
+
+- Release 页 APK 体积应在 ~19MB(异常小说明资产没打包进去)
+- 手机安装后,标题栏下方应显示 `vX.Y.Z (N)`
+- 三个示例自检:`sample_raw.pcap` / `sample_eth.pcap` 解析出
+  pcap→ethernet→IPv4→UDP 树;`demo_custom.bin` 出枚举 + 浮点读数
+- 「定义」页的 `schema:xxx` 应随示例自动切换
 
 ## 结构
 
