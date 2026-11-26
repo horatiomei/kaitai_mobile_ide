@@ -106,13 +106,12 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-  Future<void> _applyDetected() async {
+  Future<bool> _applyDetected() async {
     final ok = await _state.applyDetectedSchema();
     if (ok && MediaQuery.of(context).size.width < 900) {
       _state.setTab(2); // 切换后直接看解析结果
     }
+    return ok;
   }
 
   @override

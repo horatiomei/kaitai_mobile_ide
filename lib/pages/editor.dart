@@ -5,7 +5,7 @@ import '../app_state.dart';
 
 class EditorPage extends StatefulWidget {
   final AppState state;
-  final Future<void> Function() onApplyDetected;
+  final Future<bool> Function() onApplyDetected;
   const EditorPage({super.key, required this.state, required this.onApplyDetected});
 
   @override
