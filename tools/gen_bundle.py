@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-FMT = ROOT / "assets" / "formats"
+FMT = ROOT / "formats"
 
 bundle = {}
 for p in sorted(FMT.rglob("*.ksy")):
@@ -17,7 +17,7 @@ for p in sorted(FMT.rglob("*.ksy")):
     bundle[rel] = p.read_text(encoding="utf-8")
 
 out = {"count": len(bundle), "files": bundle}
-dst = ROOT / "assets" / "formats_bundle.json"
+dst = ROOT / "app/src/main/assets/formats_bundle.json"
 dst.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")),
                encoding="utf-8")
 print(f"formats_bundle.json: {len(bundle)} 个格式, {dst.stat().st_size:,} B")

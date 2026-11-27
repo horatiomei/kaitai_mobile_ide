@@ -1,7 +1,12 @@
 # Kaitai IDE Mobile
 
+> **本分支 `kotlin-compose`:Kotlin + Jetpack Compose 原生重写。**
+> 功能/界面/使用逻辑与 main 分支(Flutter 版)对齐;CI 构建见
+> `.github/workflows/build-apk.yml`(Gradle 直跑,引擎测试先于构建)。
+> main 分支保留 Flutter 实现与历史 release。
+
 仿照 [kaitai_struct_webide](https://github.com/kaitai-io/kaitai_struct_webide) 的
-**纯 Flutter 安卓应用**:编辑 `.ksy`、加载二进制、实时解析,以
+**纯 Kotlin/Compose 安卓应用**:编辑 `.ksy`、加载二进制、实时解析,以
 「解析树 + Hex 对照」查看,内置官方格式库(192 个 .ksy)。
 
 - APK 体积 ~19MB(仅 arm64-v8a),启动即原生,无 Python 运行时

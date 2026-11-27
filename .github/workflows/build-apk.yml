@@ -1,10 +1,10 @@
-name: Build APK
+name: Build APK (Kotlin)
 
 on:
   workflow_dispatch:
   push:
+    branches: ["kotlin-compose"]
     tags: ["v*"]
-  pull_request:
 
 permissions:
   contents: write
@@ -20,52 +20,20 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: subosito/flutter-action@v2
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          flutter-version: "3.47.9"
-          channel: stable
-          cache: true
+          gradle-version: "8.10.2"
 
-      - name: Generate android scaffold (repo 不提交平台目录)
-        run: flutter create --platforms=android --project-name kaitai_ide_mobile .
+      - name: Engine unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Patch AndroidManifest(存储权限)
-        run: |
-          M=android/app/src/main/AndroidManifest.xml
-          python3 - <<'PY'
-          p = 'android/app/src/main/AndroidManifest.xml'
-          s = open(p).read()
-          if 'MANAGE_EXTERNAL_STORAGE' not in s:
-              perms = (
-                  '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n'
-                  '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n'
-                  '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n'
-              )
-              s = s.replace('    <application', perms + '    <application', 1)
-          if 'requestLegacyExternalStorage' not in s:
-              s = s.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"', 1)
-          open(p, 'w').write(s)
-          print('manifest patched')
-          PY
-
-      - name: Pub get
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Engine tests
-        run: flutter test test/engine_test.dart
-
-      - name: Build APK (arm64-v8a)
-        run: |
-          flutter build apk --release \
-            --target-platform android-arm64
+      - name: Build APK (release, debug-signed)
+        run: gradle :app:assembleRelease --no-daemon
 
       - name: Collect APK
         run: |
           mkdir -p build/apk
-          cp build/app/outputs/flutter-apk/app-release.apk build/apk/kaitai_ide_mobile.apk
+          cp app/build/outputs/apk/release/app-release.apk build/apk/kaitai_ide_mobile.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

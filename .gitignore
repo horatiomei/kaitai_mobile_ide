@@ -14,7 +14,6 @@ apk_out/
 # Flutter/Dart
 .dart_tool/
 build/
-/android/
 /ios/
 /web/
 /linux/
@@ -22,3 +21,16 @@ build/
 /windows/
 *.iml
 .flutter-plugins*
+
+# Kotlin/Android
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+app/build/
+
+.gradle/
+local.properties
+*.apk
+apk_out/

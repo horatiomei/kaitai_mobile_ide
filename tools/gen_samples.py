@@ -4,7 +4,7 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-SAMPLES = ROOT / "assets" / "samples"
+SAMPLES = ROOT / "app/src/main/assets/samples"
 SAMPLES.mkdir(exist_ok=True)
 
 # --------------------------------------------------------------- demo_custom
