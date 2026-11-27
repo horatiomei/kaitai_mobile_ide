@@ -61,6 +61,23 @@ class AppState(private val context: Context) {
 
     val theme: ThemeSpec get() = themeById(themeId)
 
+    val schemaId: String? get() {
+        val i = ksyText.indexOf("meta:")
+        if (i < 0) return null
+        val end = if (ksyText.length < i + 600) ksyText.length else i + 600
+        val chunk = ksyText.substring(i, end)
+        return Regex("^\\s+id:\\s*([A-Za-z0-9_.\\-]+)", RegexOption.MULTILINE)
+            .find(chunk)?.groupValues?.get(1)
+    }
+
+    fun setTab(i: Int) {
+        tab = i
+        prefs.edit().putInt("tab", i).apply()
+    }
+
+    fun themeDim(): Color = theme.dim
+    fun themeBar(): Color = theme.bar
+
     fun themeDim(): Color = theme.dim
     fun themeBar(): Color = theme.bar
     var itp: Interpreter? = null

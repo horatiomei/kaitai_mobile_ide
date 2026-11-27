@@ -161,7 +161,7 @@ private fun screenWidthDp(): Int = LocalConfiguration.current.screenWidthDp
 private fun SectionHeader(
     title: String, subtitle: String, expanded: Boolean, onToggle: () -> Unit,
     icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color,
-    indent: Boolean = false, small: Boolean = false,
+    indent: Boolean = false, small: Boolean = false, dim: Color = Color(0xFF8a94a6),
 ) {
     Row(
         Modifier.fillMaxWidth()
@@ -174,13 +174,13 @@ private fun SectionHeader(
         Column(Modifier.padding(start = 10.dp)) {
             Text(title, fontSize = if (small) 13.5.sp else 14.5.sp, fontWeight = FontWeight.Bold)
             if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 11.sp,
-                color = state.themeDim(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 private fun rowTile(
-    title: String, subtitle: String,
+    title: String, subtitle: String, dim: Color,
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
@@ -194,7 +194,7 @@ private fun rowTile(
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(title, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
             if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 10.5.sp,
-                color = state.themeDim(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing?.invoke()
     }
@@ -449,6 +449,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
     }
 
     fun fmtRow(path: String, size: Long, indent: Boolean): @Composable () -> Unit = {
+        // 直接内联 Row(见下)
         Row(Modifier.fillMaxWidth()
             .then(if (indent) Modifier.padding(start = 16.dp) else Modifier)
             .clickable {
@@ -467,7 +468,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
 
     val searching = query.isNotEmpty()
     val matched = state.formats.filter { query.isEmpty() || it.path.lowercase().contains(query) }
-    val cats = linkedMapOf<String, MutableList<FEntry>>()
+    val cats = linkedMapOf<String, MutableList<FormatEntry>>()
     for (f in matched) cats.getOrPut(f.path.substringBefore('/')) { mutableListOf() }.add(f)
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -492,7 +493,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
             )
         }
         item { SectionHeader("示例文件", "自带配对 schema,点开即试", expSamples,
-            { expSamples = !expSamples }, Icons.Outlined.Description, Color(0xFFe8c268)) }
+            { expSamples = !expSamples }, Icons.Outlined.Description, Color(0xFFe8c268), dim = t.dim) }
         if (expSamples) {
             val samples = mapOf(
                 "sample_raw.pcap" to "network/pcap.ksy",
@@ -523,7 +524,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
         if (state.recentFiles.isNotEmpty()) {
             item { SectionHeader("最近打开 (${state.recentFiles.size})",
                 "点击重新加载数据(文件需仍存在)", expRecent,
-                { expRecent = !expRecent }, Icons.Outlined.History, t.accent) }
+                { expRecent = !expRecent }, Icons.Outlined.History, t.accent, dim = t.dim) }
             if (expRecent) {
                 for (r in state.recentFiles) {
                     item {
@@ -549,13 +550,13 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
         }
         item { SectionHeader("官方格式库 (${state.formats.size})",
             "按类别折叠,点类别再点格式", expOfficial,
-            { expOfficial = !expOfficial }, Icons.Outlined.LibraryBooks, t.accent) }
+            { expOfficial = !expOfficial }, Icons.Outlined.LibraryBooks, t.accent, dim = t.dim) }
         if (expOfficial) {
             for ((cat, list) in cats) {
                 val catOpen = expCats.contains(cat)
                 item { SectionHeader("$cat (${list.size})", "", catOpen,
                     { expCats = if (catOpen) expCats - cat else expCats + cat },
-                    Icons.Outlined.Folder, t.accent, indent = true, small = true) }
+                    Icons.Outlined.FolderOpen, t.accent, indent = true, small = true, dim = t.dim) }
                 if (catOpen) {
                     for (f in list) { item { fmtRow(f.path, f.size, true) } }
                 }
@@ -563,7 +564,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
         }
         item { SectionHeader("自定义格式库 (${state.customFormats.size})",
             "保存于 /sdcard/KaitaiIDE(文件管理器可见)", expCustom,
-            { expCustom = !expCustom }, Icons.Outlined.FolderCopy, Color(0xFF64ffda)) }
+            { expCustom = !expCustom }, Icons.Outlined.FolderCopy, Color(0xFF64ffda), dim = t.dim) }
         if (expCustom) {
             if (state.storageDenied) {
                 item {
