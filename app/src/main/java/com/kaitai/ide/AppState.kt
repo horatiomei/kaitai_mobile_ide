@@ -70,6 +70,7 @@ class AppState(private val context: Context) {
             .find(chunk)?.groupValues?.get(1)
     }
 
+    @JvmName("setTabPersisted")
     fun setTab(i: Int) {
         tab = i
         prefs.edit().putInt("tab", i).apply()
@@ -433,11 +434,13 @@ class AppState(private val context: Context) {
         prefs.edit().putBoolean("autosuggest", suggestOn).apply()
     }
 
+    @JvmName("setSplitRatioPersisted")
     fun setSplitRatio(v: Float) {
         splitRatio = v
         prefs.edit().putFloat("split_ratio", v).apply()
     }
 
+    @JvmName("setKsyTextPersisted")
     fun setKsyText(v: String) {
         if (v == ksyText) return
         ksyText = v
