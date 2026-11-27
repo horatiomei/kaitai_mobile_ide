@@ -2,6 +2,7 @@ package com.kaitai.ide
 
 import com.kaitai.ide.engine.Interpreter
 import com.kaitai.ide.engine.Node
+import com.kaitai.ide.engine.NodeKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -17,9 +18,9 @@ class EngineTest {
 
     private fun makeItp(schemaPath: String, data: ByteArray): Interpreter {
         val schema = com.kaitai.ide.engine.loadKsyMap(File(schemaPath).readText())
-        return Interpreter.fromBytes(schema, data) { p ->
+        return Interpreter.fromBytes(schema, data, loader = { p ->
             File(fmtDir, "$p.ksy").takeIf { it.exists() }?.readText()
-        }
+        })
     }
 
     private fun parseFile(schemaPath: String, dataPath: String) =
@@ -32,7 +33,7 @@ class EngineTest {
     fun demoCustom() {
         val r = parseFile("$smpDir/demo_custom.ksy", "$smpDir/demo_custom.bin")
         assertNull(r.error, r.error)
-        assertEquals(listOf(0xAB, 0xCD), (child(r.root, "magic").value as ByteArray).map { it.toInt() })
+        assertEquals(listOf(0xAB, 0xCD), (child(r.root, "magic").value as ByteArray).map { it.toInt() and 0xFF })
         assertEquals(1L, child(r.root, "version").value)
         assertEquals("data", child(r.root, "msg_type").enumLabel)
         assertEquals(42L, child(r.root, "seq_num").value)
@@ -65,7 +66,7 @@ class EngineTest {
         val pk = child(r.root, "packets").children[0]
         val body = child(pk, "body")
         assertEquals("ethernet_frame", body.typeLabel)
-        assertTrue(body.children.any { it.size() == 44L }, "44 字节 IP 载荷")
+        assertTrue("44 字节 IP 载荷", body.children.any { it.size() == 44L })
     }
 
     @Test
@@ -89,7 +90,7 @@ class EngineTest {
 
     @Test
     fun toJsonExport() {
-        val r = parseFile("$smp/demo_custom.ksy", "$smp/demo_custom.bin")
+        val r = parseFile("$smpDir/demo_custom.ksy", "$smpDir/demo_custom.bin")
         val d = child(r.root, "readings").toJson()
         assertEquals("[2 items]", d["value"])
         assertEquals(2, (d["children"] as List<*>).size)

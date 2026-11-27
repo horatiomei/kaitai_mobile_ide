@@ -73,6 +73,17 @@ class Interpreter(
         _loadModule(rootSchema, null)
     }
 
+    companion object {
+        fun fromBytes(
+            schema: Map<String, Any?>, data: ByteArray,
+            loader: ModuleLoader? = null, maxNodes: Int? = null, lazyChunk: Int = 20,
+        ): Interpreter = Interpreter(schema, MemorySource(data), loader, maxNodes, lazyChunk)
+
+        fun fromText(schemaText: String, source: DataSource,
+                     loader: ModuleLoader? = null, lazyChunk: Int = 20): Interpreter =
+            Interpreter(loadKsyMap(schemaText), source, loader, null, lazyChunk)
+    }
+
     // ---------- 模块与 import ----------
     private fun _loadModule(schema: Map<String, Any?>, mid0: String?) {
         val meta = asMap(schema["meta"])
@@ -514,7 +525,7 @@ class Interpreter(
             val bd = ByteBuffer.wrap(chunk).order(order)
             val bl = byteLen.toInt()
             val v: Any = when {
-                sg == "f" -> if (bl == 4) bd.getFloat(0) else bd.getDouble(0)
+                sg == "f" -> if (bl == 4) bd.getFloat(0).toDouble() else bd.getDouble(0)
                 sg == true -> when (bl) {
                     1 -> bd.get(0).toLong()
                     2 -> bd.getShort(0).toLong()
@@ -737,8 +748,8 @@ class Interpreter(
         val want = spec["contents"] ?: return null
         return when (want) {
             is String -> want.toByteArray(Charsets.ISO_8859_1)
-            is List<*> -> want.map { (it as? Number)?.toLong()?.toInt() ?: it.toString().toInt() and 0xFF }
-                .map { it and 0xFF }.toByteArray()
+            is List<*> -> want.map { ((it as? Number)?.toLong()?.toInt() ?: it.toString().toInt()) and 0xFF }
+                .map { it.toByte() }.toByteArray()
             else -> null
         }
     }
@@ -791,8 +802,17 @@ class Interpreter(
 
     private fun checkValid(spec: Map<String, Any?>, node: Node, fid: String) {
         val valid = spec["valid"]
-        if (valid is Map<*, *> && valid["eq"] != null && node.value != valid["eq"]) {
-            throw KsyError("字段 $fid: 校验失败 valid.eq=${valid['eq']},实际 ${node.value} @offset ${node.start}")
+        val vmap = valid as? Map<String, Any?> ?: return
+        val eqV = vmap["eq"] ?: return
+        val eqMismatch = when {
+            node.value is Long && eqV is Number ->
+                (node.value as Long) != eqV.toLong()
+            node.value is Number && eqV is Number ->
+                (node.value as Number).toDouble() != eqV.toDouble()
+            else -> node.value != eqV
+        }
+        if (eqMismatch) {
+            throw KsyError("字段 $fid: 校验失败 valid.eq=${valid["eq"]},实际 ${node.value} @offset ${node.start}")
         }
     }
 
