@@ -270,7 +270,7 @@ class _ShellState extends State<Shell> {
                       : Icons.highlight_off,
                   color: _state.suggestOn
                       ? Colors.amberAccent
-                      : Colors.grey)))
+                      : Colors.grey)),
           IconButton(
               tooltip: _state.ksyDirty ? '保存 .ksy(有未保存改动)' : '保存 .ksy',
               onPressed: _saveKsy,
