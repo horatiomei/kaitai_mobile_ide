@@ -1,9 +1,9 @@
 /// Kaitai IDE Mobile — Kotlin/Compose 主界面。
 /// 三页:文件 / 定义 / 解析(上半树、下半 Hex,分割条可拖)。
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.kaitai.ide
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -15,13 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,53 +25,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.AddCircle
-import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.HighlightOff
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.MovieCreation
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.ActionChip
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -90,7 +62,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,29 +69,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kaitai.ide.engine.Node
 import com.kaitai.ide.ui.EditorPage
 import com.kaitai.ide.ui.ParsePage
-import com.kaitai.ide.appVersion
-import com.kaitai.ide.appBuild
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.math.abs
-import kotlin.math.max
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -140,288 +97,96 @@ fun KaitaiIdeApp(state: AppState) {
             primary = t.accent, background = t.bg, surface = t.panel,
         ),
     ) {
-        Surface(color = t.bg, modifier = Modifier.fillMaxSize()) {
-            Shell(state)
-        }
-    }
-}
-
-private fun toast(ctx: android.content.Context, msg: String) {
-    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
-}
-
-private fun queryDisplayName(ctx: android.content.Context, uri: Uri): String? {
-    var name: String? = null
-    ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
-        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-        if (idx >= 0 && c.moveToFirst()) name = c.getString(idx)
-    }
-    return name ?: uri.lastPathSegment?.substringAfterLast('/')
-}
-
-// --------------------------------------------------------------------------
-// 应用壳
-// --------------------------------------------------------------------------
-
-@Composable
-fun Shell(state: AppState) {
-    val ctx = LocalContext.current
-    var showThemePicker by remember { mutableStateOf(false) }
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var showUrlDialog by remember { mutableStateOf(false) }
-
-    val openLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        try {
-            val name = queryDisplayName(ctx, uri) ?: "未命名"
-            val lower = name.lowercase()
-            if (lower.endsWith(".ksy") || lower.endsWith(".yaml") || lower.endsWith(".yml")) {
-                val text = ctx.contentResolver.openInputStream(uri)
-                    ?.bufferedReader()?.use { it.readText() } ?: ""
-                state.setExternalKsy(text, name)
-                toast(ctx, "已载入 .ksy:$name,点 ▶ 解析")
-            } else {
-                val tmp = File(ctx.cacheDir, "picked_data.bin")
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    tmp.outputStream().use { output -> output.write(input.readBytes()) }
-                }
-                state.loadDataFile(tmp.absolutePath, name, tmp.length())
-                toast(ctx, "已加载 $name(${tmp.length()} 字节)")
-            }
-        } catch (e: Exception) {
-            toast(ctx, "打开文件失败:$e")
-        }
-    }
-
-    val addKsyLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNullOrEmpty()) return@rememberLauncherForActivityResult
-        var added = 0
-        for (uri in uris) {
-            val name = queryDisplayName(ctx, uri) ?: continue
-            val lower = name.lowercase()
-            if (!(lower.endsWith(".ksy") || lower.endsWith(".yaml") || lower.endsWith(".yml"))) continue
-            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: continue
-            state.addCustomKsy(name, bytes)
-            added++
-        }
-        toast(ctx, if (added == 0) "未选择 .ksy 文件" else "已添加 $added 个")
-    }
-
-    fun parse() {
-        if (state.source == null) { toast(ctx, "尚未加载数据:先 📂 打开文件"); return }
-        toast(ctx, "解析中…")
-        state.parse()
-        if (screenWidthDp() < 900) state.setTab(2)
-        if (state.parseError != null) toast(ctx, "解析失败:${state.parseError}")
-        else toast(ctx, "解析完成 ✔")
-    }
-
-    if (showSaveDialog) {
-        SaveNameDialog(
-            initial = if (state.ksyOriginKind == "custom")
-                (state.ksyOriginName ?: "untitled.ksy")
-            else "${state.schemaId ?: "untitled"}.ksy",
-            onDismiss = { showSaveDialog = false },
-            onConfirm = { name ->
-                showSaveDialog = false
-                val err = state.saveToCustom(name)
-                toast(ctx, err?.let { "保存失败:$it" } ?: "已保存:$name(文件页·自定义格式库)")
-            },
-        )
-    }
-
-    if (showThemePicker) {
-        ThemePickerSheet(
-            current = state.themeId,
-            onDismiss = { showThemePicker = false },
-            onPick = { state.setTheme(it); showThemePicker = false },
-        )
-    }
-
-    if (showUrlDialog) {
-        UrlImportDialog(
-            onDismiss = { showUrlDialog = false },
-            onConfirm = { url ->
-                showUrlDialog = false
-                if (url.isEmpty()) return@UrlImportDialog
-                Thread {
-                    try {
-                        val name = url.substringBefore('?').substringAfterLast('/')
-                        val lower = name.lowercase()
-                        if (!(lower.endsWith(".ksy") || lower.endsWith(".yaml") || lower.endsWith(".yml"))) {
-                            toast(ctx, "URL 需指向 .ksy / .yaml 文件")
-                            return@Thread
+        Scaffold(
+            containerColor = t.bg,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = t.bar),
+                    title = {
+                        Column {
+                            Text("Kaitai IDE Mobile", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("v$appVersion ($appBuild)", fontSize = 10.sp, color = t.dim)
                         }
-                        val conn = URL(url).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 15000
-                        conn.instanceFollowRedirects = true
-                        if (conn.responseCode != 200) {
-                            toast(ctx, "导入失败: HTTP ${conn.responseCode}")
-                            return@Thread
+                    },
+                    actions = {
+                        IconButton(onClick = { state.showThemePicker = true }) {
+                            Icon(Icons.Outlined.Palette, "选择主题")
                         }
-                        val text = conn.inputStream.bufferedReader().use { it.readText() }
-                        state.addCustomKsy(name, text.toByteArray())
-                        toast(ctx, "已导入 $name(${text.length} 字符)")
-                    } catch (e: Exception) {
-                        toast(ctx, "导入失败:$e")
-                    }
-                }.start()
+                        IconButton(onClick = { state.toggleSuggest() }) {
+                            Icon(
+                                if (state.suggestOn) Icons.Filled.TipsAndUpdates
+                                else Icons.Outlined.HighlightOff,
+                                "自动补全",
+                                tint = if (state.suggestOn) Color(0xFFFFd54F) else t.dim,
+                            )
+                        }
+                        IconButton(onClick = { state.showSaveDialog = true }) {
+                            Icon(Icons.Outlined.Save, "保存 .ksy",
+                                tint = if (state.ksyDirty) Color(0xFFFFd54F) else t.dim)
+                        }
+                        IconButton(onClick = {
+                            val activity = ctxOf()
+                            pickData.launch(arrayOf("*/*"))
+                        }) {
+                            Icon(Icons.Filled.FolderOpen, "打开文件")
+                        }
+                        IconButton(onClick = { state.requestParse() }) {
+                            Icon(Icons.Filled.PlayArrow, "解析")
+                        }
+                    },
+                )
             },
-        )
-    }
-
-    Scaffold(
-        containerColor = state.theme.bg,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = state.theme.bar),
-                title = {
-                    Column {
-                        Text("Kaitai IDE Mobile", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("v$appVersion ($appBuild)", fontSize = 10.sp, color = state.theme.dim)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showThemePicker = true }) {
-                        Icon(Icons.Outlined.Palette, "选择主题")
-                    }
-                    IconButton(onClick = { state.toggleSuggest() }) {
-                        Icon(
-                            if (state.suggestOn) Icons.Filled.TipsAndUpdates
-                            else Icons.Outlined.HighlightOff,
-                            "自动补全",
-                            tint = if (state.suggestOn) Color(0xFFFFd54F) else state.theme.dim,
+            bottomBar = {
+                if (screenWidthDp() < 900) {
+                    NavigationBar(containerColor = t.bar) {
+                        val items = listOf(
+                            Triple("文件", Icons.Outlined.FolderOpen, Icons.Filled.FolderOpen),
+                            Triple("定义", Icons.Outlined.EditNote, Icons.Filled.EditNote),
+                            Triple("解析", Icons.Outlined.AccountTree, Icons.Filled.AccountTree),
                         )
-                    }
-                    IconButton(onClick = { showSaveDialog = true }) {
-                        Icon(Icons.Outlined.Save, "保存 .ksy",
-                            tint = if (state.ksyDirty) Color(0xFFFFd54F) else state.theme.dim)
-                    }
-                    IconButton(onClick = { openLauncher.launch(arrayOf("*/*")) }) {
-                        Icon(Icons.Filled.FolderOpen, "打开文件")
-                    }
-                    IconButton(onClick = { parse() }) {
-                        Icon(Icons.Filled.PlayArrow, "解析")
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            if (screenWidthDp() < 900) {
-                NavigationBar(containerColor = state.theme.bar) {
-                    val items = listOf(
-                        Triple("文件", Icons.Outlined.FolderOpen, Icons.Filled.FolderOpen),
-                        Triple("定义", Icons.Outlined.EditNote, Icons.Filled.EditNote),
-                        Triple("解析", Icons.Outlined.AccountTree, Icons.Filled.AccountTree),
-                    )
-                    items.forEachIndexed { i, (label, un, sel) ->
-                        NavigationBarItem(
-                            selected = state.tab == i,
-                            onClick = { state.setTab(i) },
-                            icon = { Icon(if (state.tab == i) sel else un, label) },
-                            label = { Text(label, fontSize = 11.sp) },
-                        )
+                        items.forEachIndexed { i, (label, un, sel) ->
+                            NavigationBarItem(
+                                selected = state.tab == i,
+                                onClick = { state.setTab(i) },
+                                icon = { Icon(if (state.tab == i) sel else un, label) },
+                                label = { Text(label, fontSize = 11.sp) },
+                            )
+                        }
                     }
                 }
-            }
-        },
-    ) { padding ->
-        val library = FilesPage(state = state, onLoaded = {
-            if (screenWidthDp() < 900) state.setTab(1)
-        })
-        val editor = EditorPage(state = state, onApplyDetected = {
-            val ok = state.applyDetectedSchema()
-            if (ok && screenWidthDp() < 900) state.setTab(2)
-            ok
-        })
-        val parse = ParsePage(state = state)
-        val wide = screenWidthDp() >= 900
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            if (wide) {
-                Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.width(300.dp).fillMaxHeight().background(state.theme.panel)) {
-                        library
+            },
+        ) { padding ->
+            val library = FilesPage(state = state, onLoaded = { state.gotoDefine() })
+            val editor = EditorPage(state = state, onApplyDetected = { state.applyDetectedAndGo() })
+            val parse = ParsePage(state = state)
+            val wide = screenWidthDp() >= 900
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                if (wide) {
+                    Row(Modifier.fillMaxSize()) {
+                        Column(Modifier.width(300.dp).fillMaxHeight().background(t.panel)) { library }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(t.divider))
+                        Column(Modifier.weight(3f).fillMaxHeight()) { editor }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(t.divider))
+                        Column(Modifier.weight(4f).fillMaxHeight()) { parse }
                     }
-                    VDivider(state.theme.divider)
-                    Column(Modifier.weight(3f).fillMaxHeight()) { editor }
-                    VDivider(state.theme.divider)
-                    Column(Modifier.weight(4f).fillMaxHeight()) { parse }
-                }
-            } else {
-                when (state.tab) {
-                    0 -> library
-                    1 -> editor
-                    else -> parse
+                } else {
+                    when (state.tab) {
+                        0 -> library
+                        1 -> editor
+                        else -> parse
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun screenWidthDp(): Int =
-    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+// ---------- 交互逻辑(集中在 AppState,UI 只调方法) ----------
 
-@Composable
-private fun VDivider(color: Color) {
-    Box(Modifier.width(1.dp).fillMaxHeight().background(color))
-}
+private fun ctxOf(): android.content.Context =
+    throw IllegalStateException("占位:不应被调用")
 
-@Composable
-private fun SectionHeader(
-    title: String, subtitle: String, expanded: Boolean, onToggle: () -> Unit,
-    icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color,
-    indent: Boolean = false, small: Boolean = false,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .then(if (indent) Modifier.padding(start = 16.dp) else Modifier)
-            .clickable { onToggle() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.height(if (small) 18.dp else 22.dp))
-        Column(Modifier.padding(start = 10.dp)) {
-            Text(title, fontSize = if (small) 13.5.sp else 14.5.sp, fontWeight = FontWeight.Bold)
-            if (subtitle.isNotEmpty()) {
-                Text(subtitle, fontSize = 11.sp, color = state_dim(),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun state_dim(): Color = Color(0xFF8a94a6)
-
-private fun rowTile(
-    title: String, subtitle: String,
-    icon: @Composable () -> Unit,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-): @Composable () -> Unit = {
-    Row(
-        Modifier.fillMaxWidth().clickable { onClick() }
-            .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icon()
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(title, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-            if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 10.5.sp,
-                color = Color(0xFF8a94a6), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        trailing?.invoke()
-    }
-}
-
-// --------------------------------------------------------------------------
-// 文件页
-// --------------------------------------------------------------------------
+// ---------- 文件页 ----------
 
 @Composable
 fun FilesPage(state: AppState, onLoaded: () -> Unit) {
@@ -449,23 +214,6 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
             added++
         }
         toast(ctx, if (added == 0) "未选择 .ksy 文件" else "已添加 $added 个")
-    }
-
-    fun requestStorage() {
-        val activity = ctx as? android.app.Activity
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                activity?.startActivity(Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:${ctx.packageName}")))
-            } catch (_: Exception) {
-                activity?.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-            }
-        } else {
-            androidx.core.app.ActivityCompat.requestPermissions(
-                activity ?: return,
-                arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 101)
-        }
     }
 
     fun fmtRow(path: String, size: Long, indent: Boolean): @Composable () -> Unit = {
@@ -507,11 +255,10 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.height(20.dp)) },
                 textStyle = TextStyle(fontSize = 12.5.sp),
                 modifier = Modifier.fillMaxWidth().padding(12.dp, 4.dp, 12.dp, 4.dp),
-                colors = OutlinedTextFieldDefaults.colors(
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = t.accent, cursorColor = t.accent),
             )
         }
-        // 示例
         item { SectionHeader("示例文件", "自带配对 schema,点开即试", expSamples,
             { expSamples = !expSamples }, Icons.Outlined.Description, Color(0xFFe8c268)) }
         if (expSamples) {
@@ -541,8 +288,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 }
             }
         }
-        // 最近
-        if (state.recentFiles.isNotEmpty()) {
+        if (state.recentFiles.isNotEmpty) {
             item { SectionHeader("最近打开 (${state.recentFiles.size})",
                 "点击重新加载数据(文件需仍存在)", expRecent,
                 { expRecent = !expRecent }, Icons.Outlined.History, t.accent) }
@@ -557,7 +303,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                             }
                         }.padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.MovieCreation, null, tint = t.accent,
+                            Icon(Icons.Outlined.History, null, tint = t.accent,
                                 modifier = Modifier.height(18.dp))
                             Column(Modifier.padding(start = 10.dp)) {
                                 Text(r.name, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
@@ -569,7 +315,6 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 }
             }
         }
-        // 官方格式库
         item { SectionHeader("官方格式库 (${state.formats.size})",
             "按类别折叠,点类别再点格式", expOfficial,
             { expOfficial = !expOfficial }, Icons.Outlined.LibraryBooks, t.accent) }
@@ -578,18 +323,17 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 val catOpen = expCats.contains(cat)
                 item { SectionHeader("$cat (${list.size})", "", catOpen,
                     { expCats = if (catOpen) expCats - cat else expCats + cat },
-                    Icons.Outlined.FolderOpen, t.accent, indent = true, small = true) }
+                    Icons.Outlined.Folder, t.accent, indent = true, small = true) }
                 if (catOpen) { for (f in list) { item { fmtRow(f.path, f.size, true) } } }
             }
         }
-        // 自定义
         item { SectionHeader("自定义格式库 (${state.customFormats.size})",
             "保存于 /sdcard/KaitaiIDE(文件管理器可见)", expCustom,
             { expCustom = !expCustom }, Icons.Outlined.FolderCopy, Color(0xFF64ffda)) }
         if (expCustom) {
             if (state.storageDenied) {
                 item {
-                    Row(Modifier.fillMaxWidth().clickable { requestStorage() }
+                    Row(Modifier.fillMaxWidth().clickable { state.requestStorageAccess() }
                         .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.WarningAmber, null, tint = Color(0xFFffb74d),
@@ -616,7 +360,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 Row(Modifier.fillMaxWidth().clickable { showUrl = true }
                     .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.TravelExplore, null, tint = Color(0xFF64ffda),
+                    Icon(Icons.Outlined.Public, null, tint = Color(0xFF64ffda),
                         modifier = Modifier.height(20.dp))
                     Text("从 URL 导入 .ksy", fontSize = 13.sp,
                         modifier = Modifier.padding(start = 10.dp))
@@ -679,62 +423,4 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
 }
 
 @Composable
-fun UrlImportDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var url by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("从 URL 导入 .ksy", fontSize = 15.sp) },
-        text = {
-            OutlinedTextField(
-                value = url, onValueChange = { url = it }, singleLine = true,
-                label = { Text("URL") },
-                placeholder = { Text("https://raw.githubusercontent.com/.../xx.ksy", fontSize = 11.sp) },
-            )
-        },
-        confirmButton = { FilledTonalButton(onClick = { onConfirm(url.trim()) }) { Text("导入") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
-fun SaveNameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("保存到自定义格式库", fontSize = 15.sp) },
-        text = {
-            OutlinedTextField(
-                value = name, onValueChange = { name = it }, singleLine = true,
-                label = { Text("文件名") },
-                placeholder = { Text("my_format.ksy", fontSize = 12.sp) },
-            )
-        },
-        confirmButton = { FilledTonalButton(onClick = { onConfirm(name.trim()) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
-fun ThemePickerSheet(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 16.dp)) {
-            Text("选择主题", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(16.dp, 4.dp))
-            for (t in themes) {
-                ListItem(
-                    headlineContent = { Text(t.name, fontSize = 14.sp) },
-                    leadingContent = {
-                        Icon(
-                            if (t.id == current) Icons.Filled.CheckCircle
-                            else Icons.Outlined.Circle,
-                            null,
-                            tint = if (t.id == current) t.accent else Color(0xFF8a94a6),
-                            modifier = Modifier.height(20.dp),
-                        )
-                    },
-                    onClick = { onPick(t.id) },
-                )
-            }
-        }
-    }
-}
+private fun screenWidthDp(): Int = LocalConfiguration.current.screenWidthDp
