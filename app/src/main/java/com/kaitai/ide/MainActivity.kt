@@ -376,32 +376,33 @@ fun Shell(state: AppState) {
             }
         },
     ) { padding ->
-        val library = FilesPage(state = state, onLoaded = {
-            if (compact) state.setTab(1)
-        })
-        val editor = EditorPage(state = state, onApplyDetected = {
+        // 注意:@Composable 调用是"立即执行"而非构造值,必须放进各分支内组合,
+        // 否则三页会在 Scaffold content 全部渲染并叠压(切 tab 无效)。
+        val wide = screenWidthDp() >= 900
+        val onLoadedLib: () -> Unit = { if (compact) state.setTab(1) }
+        val onApplyDetected: () -> Boolean = {
             val ok = state.applyDetectedSchema()
             if (ok && compact) state.setTab(2)
             ok
-        })
-        val parse = ParsePage(state = state)
-        val wide = screenWidthDp() >= 900
+        }
         Box(Modifier.padding(padding).fillMaxSize()) {
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.width(300.dp).fillMaxHeight().background(state.theme.panel)) {
-                        library
+                        FilesPage(state = state, onLoaded = onLoadedLib)
                     }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(state.theme.divider))
-                    Column(Modifier.weight(3f).fillMaxHeight()) { editor }
+                    Column(Modifier.weight(3f).fillMaxHeight()) {
+                        EditorPage(state = state, onApplyDetected = onApplyDetected)
+                    }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(state.theme.divider))
-                    Column(Modifier.weight(4f).fillMaxHeight()) { parse }
+                    Column(Modifier.weight(4f).fillMaxHeight()) { ParsePage(state) }
                 }
             } else {
                 when (state.tab) {
-                    0 -> library
-                    1 -> editor
-                    else -> parse
+                    0 -> FilesPage(state = state, onLoaded = onLoadedLib)
+                    1 -> EditorPage(state = state, onApplyDetected = onApplyDetected)
+                    else -> ParsePage(state)
                 }
             }
         }
