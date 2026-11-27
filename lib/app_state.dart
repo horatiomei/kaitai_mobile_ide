@@ -2,6 +2,7 @@
 /// 选中节点、自定义 .ksy 目录、持久化。
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 

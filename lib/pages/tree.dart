@@ -164,8 +164,16 @@ class _TreePageState extends State<TreePage> {
               style: TextStyle(color: Colors.grey, fontSize: 13)),
         ),
       for (final ft in filtered)
-        NodeTile(state: state, node: ft.node, forcedChildren: ft.kids),
+        NodeTile(state: state, node: ft.node, forcedKids: ft.kids),
     ]);
+  }
+
+  static int _count(Node n) {
+    var c = 1;
+    for (final k in n.children) {
+      c += _count(k);
+    }
+    return c;
   }
 
   bool _hit(Node n) {
@@ -229,9 +237,9 @@ class _FilteredNode {
 class NodeTile extends StatelessWidget {
   final AppState state;
   final Node node;
-  final List<Node>? forcedChildren; // 树过滤时的可见子集
+  final List<_FilteredNode>? forcedKids; // 树过滤时的可见子集
   const NodeTile(
-      {super.key, required this.state, required this.node, this.forcedChildren});
+      {super.key, required this.state, required this.node, this.forcedKids});
 
   static const _kindIcon = {
     NodeKind.struct: Icons.account_tree_outlined,
@@ -258,10 +266,14 @@ class NodeTile extends StatelessWidget {
     ].join(' · ');
 
     if (n.kind == NodeKind.struct || n.kind == NodeKind.array) {
-      final kids = (forcedChildren ?? n.children)
-          .map((c) => NodeTile(state: state, node: c))
-          .toList();
-      if (n.isLazy && !n.arrayExhausted && forcedChildren == null) {
+      final kids = <Widget>[
+        if (forcedKids != null)
+          for (final k in forcedKids)
+            NodeTile(state: state, node: k.node, forcedKids: k.kids)
+        else
+          for (final c in n.children) NodeTile(state: state, node: c),
+      ];
+      if (n.isLazy && !n.arrayExhausted && forcedKids == null) {
         kids.add(ListTile(
           dense: true,
           leading: const Icon(Icons.download_for_offline_outlined,
