@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
@@ -28,7 +29,7 @@ class KsyVisualTransformation(private val palette: KsyPalette) : VisualTransform
 private fun pushText(out: AnnotatedString.Builder, text: String, color: Color?, italic: Boolean = false) {
     if (text.isEmpty()) return
     if (color == null && !italic) { out.append(text); return }
-    out.pushStyle(SpanStyle(color = color, fontStyle = if (italic) FontStyle.Italic else null))
+    out.pushStyle(SpanStyle(color = color ?: Color.Unspecified, fontStyle = if (italic) FontStyle.Italic else null))
     out.append(text)
     out.pop()
 }
