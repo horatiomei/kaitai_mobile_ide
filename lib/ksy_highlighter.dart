@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'theme.dart';
 
 class KsyHighlighter extends TextEditingController {
-  KsyHighlighter({String? text, this.palette = githubDark.palette})
+  KsyHighlighter({String? text, this.palette = githubDarkPalette})
       : super(text: text);
 
   KsyPalette palette;
