@@ -816,7 +816,7 @@ class Interpreter {
             raw.take(expected.length).map((e) => e.toRadixString(16).padLeft(2, '0')).join(' ');
         final want =
             expected.map((e) => e.toRadixString(16).padLeft(2, '0')).join(' ');
-        throw KsyError('内容不匹配,期望 $want,实际 $got');
+        throw KsyError('字段 $fid: 内容不匹配,期望 $want,实际 $got');
       }
     }
   }
@@ -850,8 +850,8 @@ class Interpreter {
   void _checkValid(Map spec, Node node, String fid) {
     final valid = spec['valid'];
     if (valid is Map && valid['eq'] != null && node.value != valid['eq']) {
-      throw KsyError('校验失败 valid.eq=${valid['eq']},实际 ${node.value} '
-          '@offset ${node.start}');
+      throw KsyError('字段 $fid: 校验失败 valid.eq=${valid['eq']},'
+          '实际 ${node.value} @offset ${node.start}');
     }
   }
 

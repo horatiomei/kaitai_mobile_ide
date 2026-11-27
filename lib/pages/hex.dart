@@ -1,4 +1,5 @@
 /// Hex 视图:字节级高亮(逐字节 TextSpan)、跳转、点击反查节点、随树选择滚动。
+import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,9 @@ class HexPage extends StatefulWidget {
 class _HexPageState extends State<HexPage> {
   final ScrollController _ctrl = ScrollController();
   final TextEditingController _jump = TextEditingController();
+  final TextEditingController _searchCtrl = TextEditingController();
+  bool _searchOpen = false;
+  String _searchMode = 'hex'; // hex | text
   static const double _rowH = 20;
 
   @override
@@ -30,6 +34,7 @@ class _HexPageState extends State<HexPage> {
     widget.state.removeListener(_onStateChange);
     _ctrl.dispose();
     _jump.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -75,6 +80,11 @@ class _HexPageState extends State<HexPage> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: '搜索(HEX/文本)',
+            onPressed: () => setState(() => _searchOpen = !_searchOpen),
+            icon: const Icon(Icons.search, size: 20)),
           SizedBox(
             width: 170,
             child: TextField(
@@ -93,6 +103,86 @@ class _HexPageState extends State<HexPage> {
           ),
         ]),
       ),
+      if (_searchOpen)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+          child: Row(children: [
+            SizedBox(
+              width: 150,
+              child: TextField(
+                controller: _searchCtrl,
+                onSubmitted: (_) => _doSearch(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: _searchMode == 'hex'
+                      ? 'HEX 如 d4c3b2a1'
+                      : '文本内容',
+                  contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 6),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                ),
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('HEX', style: TextStyle(fontSize: 11)),
+              selected: _searchMode == 'hex',
+              onSelected: (_) => setState(() => _searchMode = 'hex'),
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 4),
+            ChoiceChip(
+              label: const Text('文本', style: TextStyle(fontSize: 11)),
+              selected: _searchMode == 'text',
+              onSelected: (_) => setState(() => _searchMode = 'text'),
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              onPressed: _doSearch,
+              style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  visualDensity: VisualDensity.compact),
+              child: const Text('搜索', style: TextStyle(fontSize: 12)),
+            ),
+          ]),
+        ),
+      if (_searchOpen && (s.searching || s.searchHits.isNotEmpty))
+        Container(
+          height: 36,
+          color: s.theme.dock,
+          child: Row(children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 6),
+              child: Text(
+                  s.searching
+                      ? '搜索中… 命中 ${s.searchHits.length}'
+                      : '命中 ${s.searchHits.length}${s.searchHits.length >= 300 ? '(已达上限)' : ''}',
+                  style: TextStyle(fontSize: 11, color: s.theme.dim)),
+            ),
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                children: [
+                  for (final off in s.searchHits.take(50))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('0x${off.toRadixString(16)}',
+                            style: const TextStyle(
+                                fontSize: 10.5, fontFamily: 'monospace')),
+                        onPressed: () => _gotoOffset(off),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ]),
+        ),
       Expanded(
         child: Container(
           color: s.theme.hexBg,
@@ -177,6 +267,55 @@ class _HexPageState extends State<HexPage> {
             overflow: TextOverflow.clip),
       ),
     );
+  }
+
+  void _gotoOffset(int off) {
+    final s = widget.state;
+    if (s.source == null) return;
+    final row = off ~/ 16;
+    if (_ctrl.hasClients) {
+      _ctrl.animateTo(math.max(0.0, row * _rowH - 80),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut);
+    }
+    s.select(s.nodeAt(off) ?? s.selected);
+  }
+
+  Future<void> _doSearch() async {
+    final s = widget.state;
+    if (s.source == null) return;
+    final q = _searchCtrl.text.trim();
+    if (q.isEmpty) return;
+    List<int> pattern;
+    if (_searchMode == 'hex') {
+      final hx = q.replaceAll(' ', '').replaceAll('0x', '').replaceAll('0X', '');
+      if (hx.length.isOdd || hx.isEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('HEX 需要偶数位'), duration: Duration(seconds: 2)));
+        }
+        return;
+      }
+      pattern = [
+        for (var i = 0; i < hx.length; i += 2)
+          int.parse(hx.substring(i, i + 2), radix: 16)
+      ];
+    } else {
+      pattern = utf8.encode(q);
+    }
+    if (pattern.length > 64) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('搜索串过长(≤64 字节)'),
+            duration: Duration(seconds: 2)));
+      }
+      return;
+    }
+    final n = await s.searchAll(pattern);
+    if (context.mounted && n == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('未找到匹配'), duration: Duration(seconds: 2)));
+    }
   }
 
   void _doJump() {

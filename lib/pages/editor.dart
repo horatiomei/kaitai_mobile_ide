@@ -167,6 +167,21 @@ class _EditorPageState extends State<EditorPage> {
     _recomputeSuggestions();
   }
 
+  void _jumpToLine(int line1) {
+    final lines = _ctrl.text.split('\n');
+    var off = 0;
+    for (var i = 0; i < line1 - 1 && i < lines.length; i++) {
+      off += lines[i].length + 1;
+    }
+    _programmatic = true;
+    _ctrl.value = TextEditingValue(
+      text: _ctrl.text,
+      selection: TextSelection.collapsed(offset: off),
+    );
+    _programmatic = false;
+    _focus.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final detected = _state.detectedLabel;
@@ -224,9 +239,29 @@ class _EditorPageState extends State<EditorPage> {
             ),
         ]),
       ),
+      if (_state.parseError != null)
+        Builder(builder: (context) {
+          final el = _state.errorLine();
+          if (el == null) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                avatar: const Icon(Icons.travel_explore, size: 14),
+                label: Text('跳到第 ${el.$1} 行  ${el.$2}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 11, fontFamily: 'monospace')),
+                onPressed: () => _jumpToLine(el.$1),
+              ),
+            ),
+          );
+        }),
       Expanded(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+          padding: const EdgeInsets.all(10),
           child: TextField(
             controller: _ctrl,
             focusNode: _focus,

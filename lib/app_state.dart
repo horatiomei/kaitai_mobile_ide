@@ -92,6 +92,7 @@ class AppState extends ChangeNotifier {
         } catch (_) {}
       }
     }
+    await _loadRecentList();
     await loadFormats();
     await rescanCustom();
     notifyListeners();
@@ -352,17 +353,103 @@ class AppState extends ChangeNotifier {
         source = MemorySource(b);
         sourceKind = '内存';
       }
+      sourcePath = path;
       sourceLen = size;
       dataName = name;
       root = null;
       parseError = null;
       selected = null;
+      searchHits = [];
       detectFormat();
+      await _addRecent(path, name, size);
       notifyListeners();
     } catch (e) {
       parseError = '文件加载失败: $e';
       notifyListeners();
     }
+  }
+
+  // ---------------- 最近文件 ----------------
+  Future<void> _addRecent(String path, String name, int size) async {
+    recentFiles.removeWhere((e) => e['path'] == path);
+    recentFiles.insert(0, {'path': path, 'name': name, 'size': size});
+    if (recentFiles.length > 8) recentFiles.removeLast();
+    await _prefs?.setString('recent_files', jsonEncode(recentFiles));
+  }
+
+  Future<void> loadRecent(int idx) async {
+    if (idx < 0 || idx >= recentFiles.length) return;
+    final e = recentFiles[idx];
+    final path = e['path'] as String;
+    final f = File(path);
+    if (!await f.exists()) {
+      recentFiles.removeAt(idx);
+      await _prefs?.setString('recent_files', jsonEncode(recentFiles));
+      parseError = '文件已不存在:${e['name']}';
+      notifyListeners();
+      return;
+    }
+    await loadDataFile(path, e['name'] as String, e['size'] as int);
+  }
+
+  Future<void> _loadRecentList() async {
+    try {
+      final raw = _prefs?.getString('recent_files');
+      if (raw != null && raw.isNotEmpty) {
+        recentFiles = (jsonDecode(raw) as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+    } catch (_) {}
+  }
+
+  // ---------------- Hex 搜索 ----------------
+  static int _indexOf(List<int> hay, List<int> needle, int from) {
+    if (needle.isEmpty || hay.length < needle.length) return -1;
+    final first = needle[0];
+    for (var i = from; i <= hay.length - needle.length; i++) {
+      if (hay[i] != first) continue;
+      var ok = true;
+      for (var j = 1; j < needle.length; j++) {
+        if (hay[i + j] != needle[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return i;
+    }
+    return -1;
+  }
+
+  /// 分块搜索(带让步,UI 不冻结);返回命中数。上限 maxHits。
+  Future<int> searchAll(List<int> pattern, {int maxHits = 300}) async {
+    final s = source;
+    if (s == null || pattern.isEmpty) return 0;
+    searching = true;
+    searchHits = [];
+    notifyListeners();
+    final len = math.min(s.length, maxHexBytes * 4); // 搜索范围上限 256MB
+    const win = 1 << 20;
+    var pos = 0;
+    var found = 0;
+    while (pos < len && found < maxHits) {
+      final end = math.min(len, pos + win + pattern.length);
+      final chunk = s.slice(pos, end);
+      var i = 0;
+      while (true) {
+        final hit = _indexOf(chunk, pattern, i);
+        if (hit < 0 || found >= maxHits) break;
+        searchHits.add(pos + hit);
+        found++;
+        i = hit + 1;
+      }
+      pos += win;
+      notifyListeners();
+      await Future<void>.delayed(Duration.zero); // 让出一帧
+    }
+    searching = false;
+    notifyListeners();
+    return found;
   }
 
   // ---------------- 魔数识别 ----------------
@@ -385,6 +472,14 @@ class AppState extends ChangeNotifier {
 
   String? detectedLabel;
   String? detectedAsset;
+
+  // 最近打开的数据文件
+  List<Map<String, dynamic>> recentFiles = [];
+
+  // Hex 搜索
+  List<int> searchHits = [];
+  bool searching = false;
+  String? sourcePath; // 文件源的真实路径(大文件不驻留内存)
 
   void detectFormat() {
     detectedLabel = null;
@@ -501,6 +596,25 @@ class AppState extends ChangeNotifier {
       stack.addAll(n.children);
     }
     return best;
+  }
+
+  // ---------------- 错误定位 ----------------
+  /// 从解析错误里提取字段 id,并定位到 ksyText 的行(1-based);找不到返回 null。
+  (int, String)? errorLine() {
+    final err = parseError;
+    if (err == null) return null;
+    final m = RegExp(r'字段\s+([A-Za-z_]\w*)|([A-Za-z_]\w*)\[\d+\]').firstMatch(err);
+    final fid = m?.group(1) ?? m?.group(2);
+    if (fid == null) return null;
+    final lines = ksyText.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      final l = lines[i];
+      if (RegExp('- id:\\s*$fid\\b').hasMatch(l) ||
+          RegExp('^\\s{0,4}$fid:', multiLine: false).hasMatch(l)) {
+        return (i + 1, l.trim());
+      }
+    }
+    return null;
   }
 
   // ---------------- 导出 ----------------

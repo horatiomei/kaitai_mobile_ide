@@ -1,4 +1,10 @@
-/// 文件页:示例文件 + 官方格式库 + 自定义格式库(同级折叠),搜索时平铺命中项。
+/// 文件页:示例文件 + 最近打开 + 官方格式库 + 自定义格式库(同级折叠)。
+import 'dart:convert';
+import 'dart:io';
+
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -60,6 +66,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ]
             : [
                 _samplesTile(context),
+                if (s.recentFiles.isNotEmpty) _recentTile(context),
                 _officialTile(context),
                 _customTile(context),
               ]),
@@ -167,6 +174,13 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           ListTile(
             dense: true,
+            leading: const Icon(Icons.public, color: Colors.tealAccent, size: 20),
+            title: const Text('从 URL 导入 .ksy',
+                style: TextStyle(fontSize: 13)),
+            onTap: () => _importFromUrl(context, s),
+          ),
+          ListTile(
+            dense: true,
             leading: const Icon(Icons.add_circle_outline,
                 color: Colors.tealAccent, size: 20),
             title: const Text('从手机添加 .ksy / .yaml',
@@ -220,6 +234,106 @@ class _LibraryPageState extends State<LibraryPage> {
                 await s.loadCustom(f.path);
                 if (context.mounted) {
                   _toast(context, '已加载 ${f.path},到「定义」页 ▶ 解析');
+                }
+                widget.onLoaded?.call();
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _importFromUrl(BuildContext context, AppState s) async {
+    final ctrl = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('从 URL 导入 .ksy'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'https://raw.githubusercontent.com/.../xx.ksy',
+            labelText: 'URL(需指向 .ksy / .yaml 文件)',
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: const Text('导入')),
+        ],
+      ),
+    );
+    if (url == null || url.isEmpty) return;
+    try {
+      final name = url.split('?').first.split('/').last;
+      final lower = name.toLowerCase();
+      if (!(lower.endsWith('.ksy') ||
+          lower.endsWith('.yaml') ||
+          lower.endsWith('.yml'))) {
+        if (context.mounted) _toast(context, 'URL 需指向 .ksy / .yaml 文件');
+        return;
+      }
+      final text = await _httpGetText(url);
+      await s.addCustomKsy(name, utf8.encode(text));
+      if (context.mounted) _toast(context, '已导入 $name(${text.length} 字符)');
+    } catch (e) {
+      if (context.mounted) _toast(context, '导入失败:$e');
+    }
+  }
+
+  Future<String> _httpGetText(String url) async {
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      final resp = await req.close();
+      if (resp.statusCode != 200) {
+        throw 'HTTP ${resp.statusCode}';
+      }
+      return await resp.transform(utf8.decoder).join();
+    } finally {
+      client.close();
+    }
+  }
+
+  Widget _recentTile(BuildContext context) {
+    final s = widget.state;
+    return Theme(
+      data: _noDivider(context),
+      child: ExpansionTile(
+        maintainState: true,
+        iconColor: Colors.blueAccent,
+        collapsedIconColor: Colors.blueAccent,
+        leading:
+            const Icon(Icons.history, color: Colors.blueAccent, size: 22),
+        title: Text('最近打开 (${s.recentFiles.length})',
+            style:
+                const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold)),
+        subtitle: Text('点击重新加载数据(文件需仍存在)',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+        children: [
+          for (var i = 0; i < s.recentFiles.length; i++)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.movie_creation_outlined,
+                  color: Colors.blueAccent, size: 18),
+              title: Text(s.recentFiles[i]['name'] as String,
+                  style: const TextStyle(
+                      fontSize: 13, fontFamily: 'monospace')),
+              subtitle: Text(
+                  '${s.recentFiles[i]['size']} B · ${(s.recentFiles[i]['path'] as String)}',
+                  style:
+                      TextStyle(fontSize: 10.5, color: Colors.grey.shade500),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              onTap: () async {
+                await s.loadRecent(i);
+                if (context.mounted && s.source != null) {
+                  _toast(context,
+                      '已加载 ${s.dataName},点 ▶ 解析');
                 }
                 widget.onLoaded?.call();
               },
