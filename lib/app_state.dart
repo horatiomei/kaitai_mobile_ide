@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'engine/ksy_engine.dart';
 import 'engine/node.dart';
 import 'engine/source.dart';
+import 'theme.dart';
 
 class FormatEntry {
   final String path;
@@ -41,6 +42,15 @@ class AppState extends ChangeNotifier {
   String? ksyOriginName;
   bool ksyDirty = false;
   bool suggestOn = true; // 编辑器自动补全开关
+  String themeId = 'github-dark';
+
+  ThemeSpec get theme => themeById(themeId);
+
+  Future<void> setTheme(String id) async {
+    themeId = id;
+    await _prefs?.setString('theme_id', id);
+    notifyListeners();
+  }
 
   SharedPreferences? _prefs;
   Directory? _supportDir;
@@ -67,6 +77,7 @@ class AppState extends ChangeNotifier {
       tab = (p.getInt('tab') ?? 0).clamp(0, 2);
       splitRatio = (p.getDouble('split_ratio') ?? 0.55).clamp(0.12, 0.88);
       suggestOn = p.getBool('autosuggest') ?? true;
+      themeId = p.getString('theme_id') ?? themeId;
       final dataName = p.getString('data_name');
       if (dataName != null && dataName.isNotEmpty && _supportDir != null) {
         try {

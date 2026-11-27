@@ -95,7 +95,7 @@ class _HexPageState extends State<HexPage> {
       ),
       Expanded(
         child: Container(
-          color: const Color(0xFF0d1117),
+          color: s.theme.hexBg,
           child: !has
               ? const Center(
                   child: Text('未加载数据',
@@ -142,12 +142,10 @@ class _HexPageState extends State<HexPage> {
         text: '$hex ',
         style: TextStyle(
           color: inRange
-              ? Colors.white
-              : (i < end ? const Color(0xFFd8e0ea) : Colors.transparent),
+              ? s.theme.hlFg
+              : (i < end ? s.theme.hexFg : Colors.transparent),
           backgroundColor: inRange
-              ? (first
-                  ? const Color(0xFF3e6cb0)
-                  : const Color(0xFF2b4a77))
+              ? (first ? s.theme.hlStrong : s.theme.hl)
               : null,
         ),
       ));

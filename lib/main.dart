@@ -1,5 +1,6 @@
 /// Kaitai IDE Mobile — 纯 Flutter 实现。
-/// 窄屏:底部 NavigationBar + IndexedStack;宽屏(≥900dp):三栏同屏。
+/// 窄屏:底部 NavigationBar + IndexedStack;宽屏(≥900dp)三栏同屏。
+/// 主题:预设主题切换(标题栏 🎨),界面元素 + 语法高亮联动。
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,48 +11,21 @@ import 'app_state.dart';
 import 'pages/editor.dart';
 import 'pages/library.dart';
 import 'pages/parse_page.dart';
+import 'theme.dart';
 import 'version.dart';
 
 void main() {
   runApp(const KaitaiIdeApp());
 }
 
-class KaitaiIdeApp extends StatelessWidget {
+class KaitaiIdeApp extends StatefulWidget {
   const KaitaiIdeApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Kaitai IDE Mobile',
-      debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.blue, brightness: Brightness.light),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.blue, brightness: Brightness.dark),
-        scaffoldBackgroundColor: const Color(0xFF141a22),
-        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1e2530)),
-        navigationBarTheme:
-            const NavigationBarThemeData(backgroundColor: Color(0xFF1e2530)),
-      ),
-      home: const Shell(),
-    );
-  }
+  State<KaitaiIdeApp> createState() => _KaitaiIdeAppState();
 }
 
-class Shell extends StatefulWidget {
-  const Shell({super.key});
-
-  @override
-  State<Shell> createState() => _ShellState();
-}
-
-class _ShellState extends State<Shell> {
+class _KaitaiIdeAppState extends State<KaitaiIdeApp> {
   final AppState _state = AppState();
 
   @override
@@ -59,6 +33,51 @@ class _ShellState extends State<Shell> {
     super.initState();
     _state.addListener(() => mounted ? setState(() {}) : null);
     _state.init();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _state.theme;
+    final dark = t.brightness == Brightness.dark;
+    return MaterialApp(
+      title: 'Kaitai IDE Mobile',
+      debugShowCheckedModeBanner: false,
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      theme: _materialTheme(t, Brightness.light),
+      darkTheme: _materialTheme(t, Brightness.dark),
+      home: Shell(state: _state),
+    );
+  }
+
+  ThemeData _materialTheme(ThemeSpec t, Brightness b) {
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: t.accent, brightness: b),
+      scaffoldBackgroundColor: t.bg,
+      appBarTheme: AppBarTheme(
+        backgroundColor: t.bar,
+        foregroundColor: b == Brightness.dark ? Colors.white : Colors.black,
+      ),
+      navigationBarTheme: NavigationBarThemeData(backgroundColor: t.bar),
+    );
+  }
+}
+
+class Shell extends StatefulWidget {
+  final AppState state;
+  const Shell({super.key, required this.state});
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  late final AppState _state = widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    _state.addListener(() => mounted ? setState(() {}) : null);
   }
 
   Future<void> _openFile() async {
@@ -96,13 +115,6 @@ class _ShellState extends State<Shell> {
     } catch (e) {
       _toast('打开文件失败:$e');
     }
-  }
-
-  void _toast(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(msg, style: const TextStyle(fontSize: 13)),
-        duration: const Duration(seconds: 2)));
   }
 
   Future<void> _saveKsy() async {
@@ -157,16 +169,56 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  Future<bool> _applyDetected() async {
+  Future<void> _applyDetected() async {
     final ok = await _state.applyDetectedSchema();
     if (ok && MediaQuery.of(context).size.width < 900) {
       _state.setTab(2); // 切换后直接看解析结果
     }
-    return ok;
+  }
+
+  Future<void> _pickTheme() async {
+    final current = _state.themeId;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('选择主题',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          ),
+          for (final t in themes)
+            ListTile(
+              leading: Icon(
+                t.id == current ? Icons.check_circle : Icons.circle_outlined,
+                color: t.id == current
+                    ? t.accent
+                    : (Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.grey.shade600
+                        : Colors.grey.shade400),
+                size: 20,
+              ),
+              title: Text(t.name, style: const TextStyle(fontSize: 14)),
+              onTap: () {
+                _state.setTheme(t.id);
+                Navigator.pop(ctx);
+              },
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(msg, style: const TextStyle(fontSize: 13)),
+        duration: const Duration(seconds: 2)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = _state.theme;
     final library = LibraryPage(
         state: _state,
         onLoaded: () {
@@ -191,11 +243,16 @@ class _ShellState extends State<Shell> {
               alignment: Alignment.centerLeft,
               child: Text('v$appVersion (${appBuild})',
                   style: TextStyle(
-                      fontSize: 10.5, color: Colors.grey.shade500)),
+                      fontSize: 10.5,
+                      color: b2dim(t))),
             ),
           ),
         ),
         actions: [
+          IconButton(
+              tooltip: '选择主题',
+              onPressed: _pickTheme,
+              icon: const Icon(Icons.palette_outlined)),
           IconButton(
               tooltip: _state.suggestOn ? '关闭自动补全' : '开启自动补全',
               onPressed: _state.toggleSuggest,
@@ -221,11 +278,10 @@ class _ShellState extends State<Shell> {
           ? Row(children: [
               SizedBox(
                   width: 300,
-                  child: ColoredBox(
-                      color: const Color(0xFF10161d), child: library)),
-              const VerticalDivider(width: 1, color: Color(0xFF0c1014)),
+                  child: ColoredBox(color: t.panel, child: library)),
+              VerticalDivider(width: 1, color: t.divider),
               Expanded(flex: 3, child: editor),
-              const VerticalDivider(width: 1, color: Color(0xFF0c1014)),
+              VerticalDivider(width: 1, color: t.divider),
               Expanded(flex: 4, child: parse),
             ])
           : IndexedStack(
@@ -254,4 +310,6 @@ class _ShellState extends State<Shell> {
             ),
     );
   }
+
+  Color b2dim(ThemeSpec t) => t.dim;
 }

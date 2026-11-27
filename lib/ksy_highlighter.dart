@@ -1,23 +1,21 @@
 /// .ksy(YAML 子集)语法高亮。
 /// 通过重写 TextEditingController.buildTextSpan 实现,
 /// 选择/光标/输入法行为不受影响;超大文本自动降级为纯文本。
+/// 配色由 KsyPalette 驱动(随主题切换,见 lib/theme.dart)。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'theme.dart';
+
 class KsyHighlighter extends TextEditingController {
-  KsyHighlighter({String? text}) : super(text: text);
+  KsyHighlighter({String? text, this.palette = githubDark.palette})
+      : super(text: text);
+
+  KsyPalette palette;
 
   static const int _plainLimit = 200000;
-
-  static const Color cComment = Color(0xFF8b949e);
-  static const Color cKey = Color(0xFF79c0ff);
-  static const Color cDash = Color(0xFFff7b72);
-  static const Color cType = Color(0xFFffa657);
-  static const Color cNumber = Color(0xFFa5d6ff);
-  static const Color cString = Color(0xFF7ee787);
-  static const Color cKeyword = Color(0xFFd2a8ff);
 
   static const Set<String> _types = {
     'u1', 'u2', 'u4', 'u8', 's1', 's2', 's4', 's8', 'f4', 'f8',
@@ -67,7 +65,7 @@ class KsyHighlighter extends TextEditingController {
     final trim = line.trim();
     if (trim.isEmpty || trim.startsWith('#')) {
       return [
-        TextSpan(text: line, style: const TextStyle(color: cComment))
+        TextSpan(text: line, style: TextStyle(color: palette.comment))
       ];
     }
     final m = _keyRe.firstMatch(line);
@@ -81,9 +79,11 @@ class KsyHighlighter extends TextEditingController {
       final dashIdx = indent.indexOf('-');
       if (dashIdx > 0) {
         out.add(TextSpan(text: indent.substring(0, dashIdx)));
-        out.add(const TextSpan(text: '- ', style: TextStyle(color: cDash)));
+        out.add(TextSpan(
+            text: '- ', style: TextStyle(color: palette.dash)));
       } else {
-        out.add(const TextSpan(text: '- ', style: TextStyle(color: cDash)));
+        out.add(TextSpan(
+            text: '- ', style: TextStyle(color: palette.dash)));
       }
     } else {
       out.add(TextSpan(text: indent));
@@ -92,7 +92,7 @@ class KsyHighlighter extends TextEditingController {
     out.add(TextSpan(
         text: m.group(3),
         style: TextStyle(
-            color: cKey,
+            color: palette.key,
             fontWeight: isTop ? FontWeight.w700 : FontWeight.w500)));
     out.add(const TextSpan(text: ':'));
     out.addAll(_valueSpans(m.group(5) ?? ''));
@@ -103,10 +103,12 @@ class KsyHighlighter extends TextEditingController {
     if (rest.isEmpty) return [const TextSpan(text: '')];
     final t = rest.trim();
     if (t.startsWith('#')) {
-      return [TextSpan(text: rest, style: const TextStyle(color: cComment))];
+      return [TextSpan(text: rest, style: TextStyle(color: palette.comment))];
     }
     if (t == '|' || t == '>' || t.startsWith('|') || t.startsWith('>')) {
-      return [TextSpan(text: rest, style: const TextStyle(color: cKeyword))];
+      return [
+        TextSpan(text: rest, style: TextStyle(color: palette.keyword))
+      ];
     }
     final out = <TextSpan>[];
     for (final m in _valTokRe.allMatches(rest)) {
@@ -118,21 +120,22 @@ class KsyHighlighter extends TextEditingController {
       if (tok.startsWith('#')) {
         out.add(TextSpan(
             text: rest.substring(m.start),
-            style: const TextStyle(color: cComment)));
+            style: TextStyle(color: palette.comment)));
         break;
       }
       if (tok.startsWith("'") || tok.startsWith('"')) {
-        out.add(TextSpan(text: tok, style: const TextStyle(color: cString)));
+        out.add(TextSpan(text: tok, style: TextStyle(color: palette.string)));
       } else if (_types.contains(tok.toLowerCase())) {
-        out.add(TextSpan(text: tok, style: const TextStyle(color: cType)));
+        out.add(TextSpan(text: tok, style: TextStyle(color: palette.type)));
       } else if (_keywords.contains(tok.toLowerCase())) {
-        out.add(TextSpan(text: tok, style: const TextStyle(color: cKeyword)));
+        out.add(
+            TextSpan(text: tok, style: TextStyle(color: palette.keyword)));
       } else if (tok.startsWith('0x') || tok.startsWith('0X')) {
-        out.add(TextSpan(text: tok, style: const TextStyle(color: cNumber)));
+        out.add(TextSpan(text: tok, style: TextStyle(color: palette.number)));
       } else if (int.tryParse(tok) != null || double.tryParse(tok) != null) {
-        out.add(TextSpan(text: tok, style: const TextStyle(color: cNumber)));
+        out.add(TextSpan(text: tok, style: TextStyle(color: palette.number)));
       } else if (tok.startsWith(RegExp(r'[0-9]'))) {
-        out.add(TextSpan(text: tok, style: const TextStyle(color: cNumber)));
+        out.add(TextSpan(text: tok, style: TextStyle(color: palette.number)));
       } else {
         out.add(TextSpan(text: tok));
       }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../ksy_highlighter.dart';
+import '../theme.dart';
 
 class EditorPage extends StatefulWidget {
   final AppState state;
@@ -42,7 +43,7 @@ class _EditorPageState extends State<EditorPage> {
   void initState() {
     super.initState();
     _state = widget.state;
-    _ctrl = KsyHighlighter(text: _state.ksyText);
+    _ctrl = KsyHighlighter(text: _state.ksyText, palette: _state.theme.palette);
     _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
     _focus = FocusNode();
     _suggestOn = _state.suggestOn;
@@ -53,6 +54,9 @@ class _EditorPageState extends State<EditorPage> {
 
   void _syncFromState() {
     if (_programmatic) return;
+    if (_ctrl.palette != _state.theme.palette) {
+      _ctrl.palette = _state.theme.palette; // 主题切换即时生效
+    }
     // 外部(格式库/持久化)更新了文本时才回填,避免干扰输入
     if (_ctrl.text != _state.ksyText) {
       _ctrl.text = _state.ksyText;
@@ -244,7 +248,7 @@ class _EditorPageState extends State<EditorPage> {
       if (_suggestions.isNotEmpty)
         Container(
           height: 46,
-          color: const Color(0xFF1b2330),
+          color: _state.theme.dock,
           child: Row(children: [
             Padding(
               padding: const EdgeInsets.only(left: 10, right: 4),

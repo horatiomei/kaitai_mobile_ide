@@ -34,7 +34,7 @@ class _ParsePageState extends State<ParsePage> {
           },
           child: Container(
             height: _handleH,
-            color: const Color(0xFF1e2530),
+            color: widget.state.theme.bar,
             alignment: Alignment.center,
             child: Container(
               width: 44,
