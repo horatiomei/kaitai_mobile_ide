@@ -8,6 +8,7 @@ import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import com.kaitai.ide.engine.DataSource
 import com.kaitai.ide.engine.FileSource
 import com.kaitai.ide.engine.Interpreter
@@ -59,6 +60,9 @@ class AppState(private val context: Context) {
     var parsing by mutableStateOf(false)
 
     val theme: ThemeSpec get() = themeById(themeId)
+
+    fun themeDim(): Color = theme.dim
+    fun themeBar(): Color = theme.bar
     var itp: Interpreter? = null
     private val assetFormats = mutableMapOf<String, String>()
 
