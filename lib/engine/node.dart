@@ -25,7 +25,7 @@ class Node {
   // 惰性数组
   bool isLazy = false;
   bool arrayExhausted = false;
-  void Function(int n)? lazyLoader; // 续载 n 个元素
+  int Function(int n)? lazyLoader; // 续载 n 个元素,返回实际解析数
 
   Node(this.id, this.kind,
       {this.start, this.end, this.value, this.typeLabel = '',
