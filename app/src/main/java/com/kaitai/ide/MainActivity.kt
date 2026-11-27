@@ -69,6 +69,10 @@ import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ActionChip
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -108,6 +112,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaitai.ide.engine.Node
+import com.kaitai.ide.ui.EditorPage
+import com.kaitai.ide.ui.ParsePage
+import com.kaitai.ide.appVersion
+import com.kaitai.ide.appBuild
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -479,7 +487,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
 
     val searching = query.isNotEmpty()
     val matched = state.formats.filter { query.isEmpty() || it.path.lowercase().contains(query) }
-    val cats = linkedMapOf<String, MutableList<FEntry>>()
+    val cats = linkedMapOf<String, MutableList<FormatEntry>>()
     for (f in matched) cats.getOrPut(f.path.substringBefore('/')) { mutableListOf() }.add(f)
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -534,7 +542,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
             }
         }
         // 最近
-        if (state.recentFiles.isNotEmpty) {
+        if (state.recentFiles.isNotEmpty()) {
             item { SectionHeader("最近打开 (${state.recentFiles.size})",
                 "点击重新加载数据(文件需仍存在)", expRecent,
                 { expRecent = !expRecent }, Icons.Outlined.History, t.accent) }
@@ -570,7 +578,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 val catOpen = expCats.contains(cat)
                 item { SectionHeader("$cat (${list.size})", "", catOpen,
                     { expCats = if (catOpen) expCats - cat else expCats + cat },
-                    Icons.Outlined.Folder, t.accent, indent = true, small = true) }
+                    Icons.Outlined.FolderOpen, t.accent, indent = true, small = true) }
                 if (catOpen) { for (f in list) { item { fmtRow(f.path, f.size, true) } } }
             }
         }
@@ -608,7 +616,7 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                 Row(Modifier.fillMaxWidth().clickable { showUrl = true }
                     .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Public, null, tint = Color(0xFF64ffda),
+                    Icon(Icons.Outlined.TravelExplore, null, tint = Color(0xFF64ffda),
                         modifier = Modifier.height(20.dp))
                     Text("从 URL 导入 .ksy", fontSize = 13.sp,
                         modifier = Modifier.padding(start = 10.dp))

@@ -190,7 +190,7 @@ class ExprParser(src: String) {
 // 求值
 // ---------------------------------------------------------------------------
 
-class NodeScope(private val itp: Interpreter, private val node: Node) {
+class NodeScope(val itp: Interpreter, val node: Node) {
     fun field(name: String): Any? {
         for (c in node.children) if (c.id == name) return itp.scopeValue(c)
         val td = node.typedef
@@ -209,8 +209,8 @@ class NodeScope(private val itp: Interpreter, private val node: Node) {
 }
 
 class Env(
-    private val itp: Interpreter,
-    private val node: Node,
+    val itp: Interpreter,
+    val node: Node,
     private val lastItem: Any? = null,
     val moduleId: String? = null,
 ) {
@@ -239,7 +239,7 @@ fun evalExpr(e: Expr, env: Env): Any? = when (e) {
     is UnaryExpr -> {
         val v = evalExpr(e.e, env)
         when (e.op) {
-            "-" -> -asNum(v)
+            "-" -> negNum(v)
             "+" -> asNum(v)
             "!" -> !truthy(v)
             "~" -> asLong(v).inv()
@@ -255,11 +255,17 @@ fun evalExpr(e: Expr, env: Env): Any? = when (e) {
     }
 }
 
-private fun truthy(v: Any?): Boolean = when (v) {
+fun truthy(v: Any?): Boolean = when (v) {
     is Boolean -> v
     is Number -> v.toDouble() != 0.0
     null -> false
     else -> true
+}
+
+fun negNum(v: Any?): Number = when (val n = asNum(v)) {
+    is Long -> -n
+    is Double -> -n
+    else -> throw EvalError("一元负号类型错误")
 }
 
 private fun asNum(v: Any?): Number = when (v) {

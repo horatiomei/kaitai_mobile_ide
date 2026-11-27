@@ -166,8 +166,12 @@ class Interpreter(
             val mid = name.substringBefore('.')
             val tname = name.substringAfter('.')
             var m = modules[mid]
-            if (m == null && loader != null) { doImport(mid); m = modules[mid] } ?: return null
-            m?.types?.get(tname)?.let { return TypeRef(it, mid) }
+            if (m == null && loader != null) {
+                doImport(mid)
+                m = modules[mid]
+            }
+            if (m == null) return null
+            m.types.get(tname)?.let { return TypeRef(it, mid) }
             if (tname == mid) return TypeRef(rootTypeDef(mid), mid)
             return null
         }
@@ -313,7 +317,7 @@ class Interpreter(
                     val (nd, np) = parseOne(spec, "$fid[$idx]", pos, end, endian, scope, owner, tdModule)
                     node = nd
                     pos = np
-                } on KsyError catch (e) {
+                } catch (e: KsyError) {
                     throw KsyError("$fid[${arr.children.size}]: ${e.message}")
                 }
                 arr.children.add(node)
@@ -340,7 +344,7 @@ class Interpreter(
                                 arr.arrayExhausted = true
                                 break
                             }
-                        } on KsyError catch (e) {
+                        } catch (e: KsyError) {
                             arr.arrayExhausted = true
                             arr.error = "$fid[${arr.children.size}]: ${e.message}"
                             break
@@ -508,15 +512,16 @@ class Interpreter(
             val endian = forced ?: defaultEndian ?: "be"
             val order = if (endian == "le") ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
             val bd = ByteBuffer.wrap(chunk).order(order)
+            val bl = byteLen.toInt()
             val v: Any = when {
-                sg == "f" -> if (byteLen == 4) bd.getFloat(0) else bd.getDouble(0)
-                sg == true -> when (byteLen) {
+                sg == "f" -> if (bl == 4) bd.getFloat(0) else bd.getDouble(0)
+                sg == true -> when (bl) {
                     1 -> bd.get(0).toLong()
                     2 -> bd.getShort(0).toLong()
                     4 -> bd.getInt(0).toLong()
                     else -> bd.getLong(0)
                 }
-                else -> when (byteLen) {
+                else -> when (bl) {
                     1 -> bd.get(0).toLong() and 0xFF
                     2 -> bd.getShort(0).toLong() and 0xFFFF
                     4 -> bd.getInt(0).toLong() and 0xFFFFFFFFL
@@ -576,7 +581,7 @@ class Interpreter(
                     val tl = if (v is ByteArray) "bytes" else "calc"
                     Node(iid, NodeKind.VALUE, value = v, typeLabel = tl, isInstance = true,
                         doc = spec["doc"] as? String)
-                } on KsyError catch (e) {
+                } catch (e: KsyError) {
                     Node(iid, NodeKind.VALUE, error = e.message, isInstance = true)
                 }
                 owner.children.add(n)
@@ -604,7 +609,7 @@ class Interpreter(
                     node.typeLabel += " (instance)"
                 }
                 owner.children.add(node)
-            } on KsyError catch (e) {
+            } catch (e: KsyError) {
                 owner.children.add(Node(iid, NodeKind.VALUE,
                     error = "实例解析失败: ${e.message}", isInstance = true))
             }
@@ -617,7 +622,7 @@ class Interpreter(
         if (arr.arrayExhausted) return 0
         return try {
             loader(n)
-        } on KsyError catch (e) {
+        } catch (e: KsyError) {
             arr.arrayExhausted = true
             arr.error = e.message
             0
