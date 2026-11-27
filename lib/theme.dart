@@ -61,6 +61,16 @@ class ThemeSpec {
   });
 }
 
+const githubDarkPalette = KsyPalette(
+  comment: Color(0xFF8b949e),
+  key: Color(0xFF79c0ff),
+  dash: Color(0xFFff7b72),
+  type: Color(0xFFffa657),
+  number: Color(0xFFa5d6ff),
+  string: Color(0xFF7ee787),
+  keyword: Color(0xFFd2a8ff),
+);
+
 const githubDark = ThemeSpec(
   id: 'github-dark',
   name: '深空(默认)',
@@ -77,15 +87,7 @@ const githubDark = ThemeSpec(
   hl: Color(0xFF2b4a77),
   hlStrong: Color(0xFF3e6cb0),
   hlFg: Colors.white,
-  palette: KsyPalette(
-    comment: Color(0xFF8b949e),
-    key: Color(0xFF79c0ff),
-    dash: Color(0xFFff7b72),
-    type: Color(0xFFffa657),
-    number: Color(0xFFa5d6ff),
-    string: Color(0xFF7ee787),
-    keyword: Color(0xFFd2a8ff),
-  ),
+  palette: githubDarkPalette,
 );
 
 const graphite = ThemeSpec(
