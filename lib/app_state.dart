@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'engine/ksy_engine.dart';
@@ -196,27 +197,65 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // ---------------- 自定义 .ksy 目录 ----------------
-  Directory? _customDir() {
-    final d = _supportDir;
-    return d == null ? null : Directory('${d.path}/custom');
+  // ---------------- 自定义 .ksy 目录(/sdcard) ----------------
+  static const String customRoot = '/storage/emulated/0/KaitaiIDE';
+  bool storageDenied = false;
+  bool _migrated = false;
+
+  Directory get customDir => Directory(customRoot);
+
+  /// 确保"所有文件"权限;首次授权成功后把私有目录的旧 .ksy 迁移过来。
+  Future<bool> ensureStoragePermission() async {
+    var st = await Permission.manageExternalStorage.status;
+    if (!st.isGranted) {
+      st = await Permission.manageExternalStorage.request();
+    }
+    if (!st.isGranted) {
+      storageDenied = true;
+      notifyListeners();
+      return false;
+    }
+    storageDenied = false;
+    if (!_migrated) {
+      _migrated = true;
+      try {
+        final d = _supportDir;
+        if (d != null) {
+          final legacy = Directory('${d.path}/custom');
+          if (await legacy.exists()) {
+            await customDir.create(recursive: true);
+            await for (final e in legacy.list()) {
+              if (e is File) {
+                final dst = File('$customRoot/${e.path.split('/').last}');
+                if (!await dst.exists()) {
+                  await dst.writeAsBytes(await e.readAsBytes());
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return true;
   }
 
   Future<void> rescanCustom() async {
-    final dir = _customDir();
-    if (dir == null) return;
+    if (!await ensureStoragePermission()) {
+      customFormats = [];
+      notifyListeners();
+      return;
+    }
     try {
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
+      if (!await customDir.exists()) {
+        await customDir.create(recursive: true);
       }
       final out = <FormatEntry>[];
-      await for (final e in dir.list()) {
+      await for (final e in customDir.list()) {
         if (e is File &&
             (e.path.endsWith('.ksy') ||
                 e.path.endsWith('.yaml') ||
                 e.path.endsWith('.yml'))) {
-          out.add(
-              FormatEntry(e.path.split('/').last, await e.length()));
+          out.add(FormatEntry(e.path.split('/').last, await e.length()));
         }
       }
       out.sort((a, b) => a.path.compareTo(b.path));
@@ -226,27 +265,25 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addCustomKsy(String name, Uint8List bytes) async {
-    final dir = _customDir();
-    if (dir == null) return;
+    if (!await ensureStoragePermission()) return;
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    await File('${dir.path}/$safe').writeAsBytes(bytes);
+    await customDir.create(recursive: true);
+    await File('$customRoot/$safe').writeAsBytes(bytes);
     await rescanCustom();
   }
 
   Future<void> deleteCustom(String name) async {
-    final dir = _customDir();
-    if (dir == null) return;
+    if (!await ensureStoragePermission()) return;
     try {
-      await File('${dir.path}/$name').delete();
+      await File('$customRoot/$name').delete();
     } catch (_) {}
     await rescanCustom();
   }
 
   Future<void> loadCustom(String name) async {
-    final dir = _customDir();
-    if (dir == null) return;
+    if (!await ensureStoragePermission()) return;
     try {
-      ksyText = await File('${dir.path}/$name').readAsString();
+      ksyText = await File('$customRoot/$name').readAsString();
       ksyOriginKind = 'custom';
       ksyOriginName = name;
       ksyDirty = false;
@@ -498,14 +535,16 @@ class AppState extends ChangeNotifier {
 
   /// 保存当前 .ksy 到自定义格式库。成功返回 null,失败返回错误信息。
   Future<String?> saveToCustom(String name) async {
-    final dir = _customDir();
-    if (dir == null) return '无法访问应用存储';
+    if (!await ensureStoragePermission()) {
+      return '需要「所有文件」权限(文件页·自定义格式库 → 点击授权)';
+    }
     var safe = name.trim();
     if (safe.isEmpty) return '名称为空';
     safe = safe.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     if (!safe.endsWith('.ksy')) safe += '.ksy';
     try {
-      await File('${dir.path}/$safe').writeAsString(ksyText);
+      await customDir.create(recursive: true);
+      await File('$customRoot/$safe').writeAsString(ksyText);
     } catch (e) {
       return '写入失败: $e';
     }

@@ -29,6 +29,25 @@ jobs:
       - name: Generate android scaffold (repo 不提交平台目录)
         run: flutter create --platforms=android --project-name kaitai_ide_mobile .
 
+      - name: Patch AndroidManifest(存储权限)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'MANAGE_EXTERNAL_STORAGE' not in s:
+              perms = (
+                  '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n'
+                  '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n'
+                  '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n'
+              )
+              s = s.replace('    <application', perms + '    <application', 1)
+          if 'requestLegacyExternalStorage' not in s:
+              s = s.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"', 1)
+          open(p, 'w').write(s)
+          print('manifest patched')
+          PY
+
       - name: Pub get
         run: flutter pub get
 

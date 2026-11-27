@@ -1,7 +1,7 @@
 name: kaitai_ide_mobile
 description: Kaitai Struct binary parser IDE for Android (pure Flutter)
 publish_to: "none"
-version: 0.5.1+15
+version: 0.5.2+16
 
 environment:
   sdk: ">=3.2.0 <4.0.0"
@@ -13,6 +13,7 @@ dependencies:
   file_picker: ">=8.0.0 <11.0.0"
   shared_preferences: ^2.2.0
   path_provider: ^2.1.0
+  permission_handler: ^11.3.0
   cupertino_icons: ^1.0.6
 
 dev_dependencies:

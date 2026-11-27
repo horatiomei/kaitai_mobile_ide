@@ -144,9 +144,27 @@ class _LibraryPageState extends State<LibraryPage> {
         title: Text('自定义格式库 (${s.customFormats.length})',
             style:
                 const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold)),
-        subtitle: Text('保存于应用目录,重启仍在;点 ➕ 从手机添加 .ksy',
+        subtitle: Text('保存于 /sdcard/KaitaiIDE(文件管理器可见);点 ➕ 添加 .ksy',
             style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
         children: [
+          if (s.storageDenied)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.warning_amber_rounded,
+                  color: Colors.orange, size: 20),
+              title: const Text('需要「所有文件」权限',
+                  style: TextStyle(fontSize: 13)),
+              subtitle: Text('点击授权;自定义 .ksy 将保存到 /sdcard/KaitaiIDE',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+              onTap: () async {
+                final ok = await s.ensureStoragePermission();
+                if (context.mounted) {
+                  _toast(context, ok
+                      ? '已授权 ✓ 旧文件已迁移'
+                      : '仍未授权:系统设置 → 应用 → 权限 → 文件');
+                }
+              },
+            ),
           ListTile(
             dense: true,
             leading: const Icon(Icons.add_circle_outline,
