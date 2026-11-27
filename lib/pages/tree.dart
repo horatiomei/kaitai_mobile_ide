@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../app_state.dart';
-import '../engine/ksy_engine.dart' show node_to_dict;
 import '../engine/node.dart';
 
 class TreePage extends StatefulWidget {
@@ -266,10 +265,10 @@ class NodeTile extends StatelessWidget {
     ].join(' · ');
 
     if (n.kind == NodeKind.struct || n.kind == NodeKind.array) {
+      final fk = forcedKids;
       final kids = <Widget>[
-        if (forcedKids != null)
-          for (final k in forcedKids)
-            NodeTile(state: state, node: k.node, forcedKids: k.kids)
+        if (fk != null)
+          for (final k in fk) NodeTile(state: state, node: k.node, forcedKids: k.kids)
         else
           for (final c in n.children) NodeTile(state: state, node: c),
       ];
@@ -368,7 +367,7 @@ class NodeTile extends StatelessWidget {
             onTap: () {
               Navigator.pop(ctx);
               Clipboard.setData(
-                  ClipboardData(text: const JsonEncoder.withIndent('  ').convert(node_to_dict(n))));
+                  ClipboardData(text: const JsonEncoder.withIndent('  ').convert(n.toJson())));
             },
           ),
           ListTile(
