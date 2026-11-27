@@ -381,6 +381,8 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- 解析 ----------------
+  Interpreter? _itp; // 保留解释器实例供惰性数组续载
+
   void parse() {
     final s = source;
     if (s == null) {
@@ -396,6 +398,7 @@ class AppState extends ChangeNotifier {
         s,
         loader: (p) => _assetCache['$p.ksy'],
       );
+      _itp = itp;
       final r = itp.parse();
       root = r.root;
       if (r.error == null) {
@@ -409,6 +412,16 @@ class AppState extends ChangeNotifier {
       parseError = '$e';
     }
     notifyListeners();
+  }
+
+  /// 惰性数组续载,返回本次新解析的元素数。
+  int loadMoreArray(Node arr) {
+    final itp = _itp;
+    if (itp == null || !arr.isLazy || arr.arrayExhausted) return 0;
+    final before = arr.children.length;
+    itp.loadMoreArrayElements(arr, 50);
+    notifyListeners();
+    return arr.children.length - before;
   }
 
   // ---------------- 选择 ----------------

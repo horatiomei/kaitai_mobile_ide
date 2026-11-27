@@ -83,20 +83,22 @@ class Interpreter {
 
   /// 小文件/测试:直接给字节。
   Interpreter(Map<dynamic, dynamic> schema, Uint8List data,
-      {ModuleLoader? loader, int? maxNodes})
+      {ModuleLoader? loader, int? maxNodes, int lazyChunk = 20})
       : this.withSource(schema, MemorySource(data),
-            loader: loader, maxNodes: maxNodes);
+            loader: loader, maxNodes: maxNodes, lazyChunk: lazyChunk);
 
   /// 大文件:FileSource 按窗口随机读,无需整体入内存。
   Interpreter.withSource(Map<dynamic, dynamic> schema, this.source,
-      {this.loader, int? maxNodes})
+      {this.loader, int? maxNodes, int lazyChunk = 20})
       : rootSchema = _plain(schema) {
     if (maxNodes != null) _maxNodes = maxNodes;
+    _lazyChunk = lazyChunk;
     // 注册根模块(gallery 的主体类型/枚举大多在文件顶层)
     _loadModule(rootSchema, null);
   }
 
   int _maxNodes = maxNodes;
+  int _lazyChunk = 20; // 惰性数组首批解析个数
 
   // ------------------------------------------------------------------
   // YAML 归一化(YamlMap -> 普通 Map/List)
@@ -359,12 +361,13 @@ class Interpreter {
       arr.typeLabel = t is String ? '$t[]' : '[]';
       owner.children.add(arr);
 
-      var i = 0;
-      while (true) {
+      // 单个元素的解析(eager 与惰性共用)。
+      // 返回 false = 数组到此结束(eos/计数完成/until 满足/if 不满足/零长卡死)。
+      bool parseOneElement() {
         if (repeat == 'expr') {
-          if (i >= repN) break;
+          if (arr.children.length >= repN) return false;
         } else {
-          if (pos >= end) break;
+          if (pos >= end) return false;
         }
         if (pos > end) {
           throw KsyError('字段 $fid: 数据越界 (offset $pos > $end)');
@@ -374,14 +377,13 @@ class Interpreter {
         try {
           if (ifExpr != null &&
               !_evalBool(ifExpr, scope, tdModule, 'if $fid')) {
-            i++;
-            continue;
+            return false; // 条件不满足:数组结束(条件不随推进变化,防死循环)
           }
           final idx = arr.children.length;
           (node, pos) = _parseOne(
               spec, '$fid[$idx]', pos, end, endian, scope, owner, tdModule);
         } on KsyError catch (e) {
-          throw KsyError('$fid[$i]: ${e.msg}');
+          throw KsyError('$fid[${arr.children.length}]: ${e.msg}');
         }
         arr.children.add(node);
         arr.end = pos;
@@ -391,10 +393,46 @@ class Interpreter {
               lastItem: lastVal, moduleId: tdModule);
           final cond = _evalWith(spec['repeat-until'] ?? 'true', us, tdModule,
               'repeat-until $fid');
-          if (_truthy(cond)) break;
+          if (_truthy(cond)) return false;
         }
-        if (pos == pre) break; // 零长度防死循环
-        i++;
+        if (pos == pre) return false; // 零长度防死循环
+        return true;
+      }
+
+      final lazy = repeat == 'eos' ||
+          repeat == 'until' ||
+          (repeat == 'expr' && repN > _lazyChunk);
+      if (lazy) {
+        // 惰性数组:首批解析 _lazyChunk 个,其余经 lazyLoader 按需续载。
+        // 上下文(endian/end/scope/spec)由闭包捕获。
+        arr.isLazy = true;
+        arr.lazyLoader = (int n) {
+          var parsed = 0;
+          while (parsed < n && !arr.arrayExhausted) {
+            try {
+              if (!parseOneElement()) {
+                arr.arrayExhausted = true;
+                break;
+              }
+            } on KsyError catch (e) {
+              arr.arrayExhausted = true;
+              arr.error = '${fid}[${arr.children.length}]: ${e.msg}';
+              break;
+            }
+            parsed++;
+          }
+          if (repeat == 'expr' && arr.children.length >= repN) {
+            arr.arrayExhausted = true;
+          }
+          if (repeat == 'eos' && pos >= end) arr.arrayExhausted = true;
+          return parsed;
+        };
+        final initial =
+            repeat == 'expr' ? (repN < _lazyChunk ? repN : _lazyChunk) : _lazyChunk;
+        arr.lazyLoader!(initial);
+      } else {
+        while (parseOneElement()) {}
+        arr.arrayExhausted = true;
       }
     }
 
@@ -932,6 +970,21 @@ class Interpreter {
     final tail = cur.toString().trim();
     if (tail.isNotEmpty) out.add(tail);
     return out;
+  }
+
+  // ------------------------------------------------------------------
+  // 惰性数组续载(UI 按需调用)
+  // ------------------------------------------------------------------
+  int loadMoreArrayElements(Node arr, int n) {
+    final loader = arr.lazyLoader;
+    if (loader == null || arr.arrayExhausted) return 0;
+    try {
+      return loader(n);
+    } on KsyError catch (e) {
+      arr.arrayExhausted = true;
+      arr.error = e.msg;
+      return 0;
+    }
   }
 
   // ------------------------------------------------------------------

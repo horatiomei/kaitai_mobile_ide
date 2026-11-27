@@ -22,6 +22,11 @@ class Node {
   String? tdModule;
   Map<String, dynamic>? params; // 参数化类型实参
 
+  // 惰性数组
+  bool isLazy = false;
+  bool arrayExhausted = false;
+  void Function(int n)? lazyLoader; // 续载 n 个元素
+
   Node(this.id, this.kind,
       {this.start, this.end, this.value, this.typeLabel = '',
       this.error, this.doc, this.isInstance = false});
@@ -49,7 +54,8 @@ class Node {
         final shown = s.length > maxLen ? s.substring(0, maxLen) : s;
         return "'$shown'${s.length > maxLen ? '…' : ''}";
       case NodeKind.array:
-        return '${children.length} 个元素';
+        final more = (isLazy && !arrayExhausted) ? '(可继续加载)' : '';
+        return '${children.length} 个元素$more';
       case NodeKind.value:
         final v = value;
         if (v is List<int>) return '${v.length} 字节';

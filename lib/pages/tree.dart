@@ -87,17 +87,10 @@ class TreePage extends StatelessWidget {
   }
 }
 
-class NodeTile extends StatefulWidget {
+class NodeTile extends StatelessWidget {
   final AppState state;
   final Node node;
   const NodeTile({super.key, required this.state, required this.node});
-
-  @override
-  State<NodeTile> createState() => _NodeTileState();
-}
-
-class _NodeTileState extends State<NodeTile> {
-  bool _built = false;
 
   static const _kindIcon = {
     NodeKind.struct: Icons.account_tree_outlined,
@@ -111,7 +104,7 @@ class _NodeTileState extends State<NodeTile> {
 
   @override
   Widget build(BuildContext context) {
-    final n = widget.node;
+    final n = node;
     final icon = _kindIcon[n.kind] ?? Icons.tag;
     final color = n.error != null
         ? Colors.redAccent
@@ -141,18 +134,20 @@ class _NodeTileState extends State<NodeTile> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 10.5, color: Colors.grey.shade500)),
-          onExpansionChanged: (exp) {
-            if (exp) {
-              setState(() => _built = true);
-              widget.state.select(n);
-            }
-          },
-          children: _built
-              ? [
-                  for (final c in n.children)
-                    NodeTile(state: widget.state, node: c),
-                ]
-              : const [SizedBox(height: 4)],
+          onExpansionChanged: (_) => state.select(n),
+          children: [
+            for (final c in n.children) NodeTile(state: state, node: c),
+            if (n.isLazy && !n.arrayExhausted)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.download_for_offline_outlined,
+                    size: 18, color: Colors.blueAccent),
+                title: Text('加载更多(已解析 ${n.children.length})',
+                    style: const TextStyle(
+                        fontSize: 12, color: Colors.blueAccent)),
+                onTap: () => state.loadMoreArray(n),
+              ),
+          ],
         ),
       );
     }
@@ -170,7 +165,7 @@ class _NodeTileState extends State<NodeTile> {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 10.5, color: Colors.grey.shade500)),
-      onTap: () => widget.state.select(n),
+      onTap: () => state.select(n),
     );
   }
 }

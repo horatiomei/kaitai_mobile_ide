@@ -21,11 +21,16 @@
 
 引擎支持:动态端序 switch、枚举(含表达式内 `scope::label`)、位域 b1..b64、
 参数化类型 `protocol_body(protocol)`、跨文件 imports、instances(pos/value)、
-repeat eos/expr/until、contents/valid 校验、zlib、C 风格三元与整数除法。
+repeat eos/expr/until、contents/valid 校验、zlib、C 风格三元与整数除法、
+**惰性数组**(eos/until/大计数按需解析)。
 
 大文件策略:≤50MB 进内存;>50MB 走 `FileSource`(RandomAccessFile + 256KB
 窗口缓存);>16MB 的字节字段仅驻留头部并标注「截断」;Hex 视图上限 64MB
-(超出用跳转框直达);解析受 12 万节点上限保护,超限优雅中止并保留部分树。
+(超出用跳转框直达)。
+
+惰性数组:`repeat: eos/until` 与超阈值的 `repeat-expr` 数组**按需解析**——
+解析只做首批(20 个),解析树中点「加载更多」续载 50 个,1GB 级 pcap
+无需全树展开即可逐包查看;表达式引用数组时取已解析部分。
 
 限制:无 calc-type / 多 IO 流 / 自定义 process / 代码生成;解析为同步执行
 (超大数组的惰性解析列入后续版本)。

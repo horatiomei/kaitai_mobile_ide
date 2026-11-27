@@ -99,4 +99,51 @@ void main() {
     expect(d['value'], '[2 items]');
     expect((d['children'] as List).length, 2);
   });
+
+  test('惰性数组:repeat-eos 分块加载', () {
+    final data = Uint8List.fromList(List.generate(30, (i) => i));
+    final schema = loadKsy('meta:\n'
+        '  id: t\n'
+        '  endian: le\n'
+        'seq:\n'
+        '  - id: recs\n'
+        '    type: rec\n'
+        '    repeat: eos\n'
+        'types:\n'
+        '  rec:\n'
+        '    seq:\n'
+        '      - id: v\n'
+        '        type: u1');
+    final itp = Interpreter(schema, data, lazyChunk: 5);
+    final r = itp.parse();
+    expect(r.error, isNull, reason: r.error);
+    final recs = child(r.root, 'recs');
+    expect(recs.isLazy, true);
+    expect(recs.children.length, 5, reason: '首批 5 个');
+    expect(recs.arrayExhausted, false);
+    final n1 = itp.loadMoreArrayElements(recs, 10);
+    expect(n1, 10);
+    expect(recs.children.length, 15);
+    expect(recs.children[14].children[0].value, 14, reason: '深度索引元素值');
+    itp.loadMoreArrayElements(recs, 100);
+    expect(recs.children.length, 30, reason: '全部加载完');
+    expect(recs.arrayExhausted, true);
+  });
+
+  test('惰性数组:repeat-expr 超阈值才惰性', () {
+    // demo_custom readings 计数 2,默认阈值 20 → 急切
+    final r1 = parseFile('$smp/demo_custom.ksy', '$smp/demo_custom.bin');
+    expect(child(r1.root, 'readings').isLazy, false);
+    // 阈值 1 → 惰性,首批 1 个,续载到 2 个
+    final data = File('$smp/demo_custom.bin').readAsBytesSync();
+    final schema = loadKsy(File('$smp/demo_custom.ksy').readAsStringSync());
+    final itp = Interpreter(schema, data, lazyChunk: 1);
+    final r2 = itp.parse();
+    final rd = child(r2.root, 'readings');
+    expect(rd.isLazy, true);
+    expect(rd.children.length, 1);
+    itp.loadMoreArrayElements(rd, 10);
+    expect(rd.children.length, 2);
+    expect(rd.arrayExhausted, true, reason: '计数型加载完即 exhausted');
+  });
 }
