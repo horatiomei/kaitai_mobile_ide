@@ -151,6 +151,13 @@ class _ShellState extends State<Shell> {
     _toast(err == null ? '已保存:$name(文件页·自定义格式库)' : '保存失败:$err');
   }
 
+  void _toggleSuggest() {
+    _state.toggleSuggest();
+    _toast(_state.suggestOn
+        ? '自动补全已开启:定义页输入 ≥2 个字符试试'
+        : '自动补全已关闭');
+  }
+
   Future<void> _parse() async {
     if (_state.source == null) {
       _toast('尚未加载数据:先 📂 打开文件');
@@ -256,10 +263,14 @@ class _ShellState extends State<Shell> {
               icon: const Icon(Icons.palette_outlined)),
           IconButton(
               tooltip: _state.suggestOn ? '关闭自动补全' : '开启自动补全',
-              onPressed: _state.toggleSuggest,
-              icon: Icon(_state.suggestOn
-                  ? Icons.tips_and_updates
-                  : Icons.tips_and_updates_outlined)),
+              onPressed: _toggleSuggest,
+              icon: Icon(
+                  _state.suggestOn
+                      ? Icons.tips_and_updates
+                      : Icons.highlight_off,
+                  color: _state.suggestOn
+                      ? Colors.amberAccent
+                      : Colors.grey)))
           IconButton(
               tooltip: _state.ksyDirty ? '保存 .ksy(有未保存改动)' : '保存 .ksy',
               onPressed: _saveKsy,
