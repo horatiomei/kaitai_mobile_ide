@@ -4,23 +4,31 @@
 **纯 Flutter 安卓应用**:编辑 `.ksy`、加载二进制、实时解析,以
 「解析树 + Hex 对照」查看,内置官方格式库(192 个 .ksy)。
 
-- APK 体积 ~55MB(仅 arm64-v8a),启动即原生,无 Python 运行时
+- APK 体积 ~19MB(仅 arm64-v8a),启动即原生,无 Python 运行时
 - 解析引擎为**纯 Dart 解释执行器**(`lib/engine/`,可脱离 Flutter 单测)
-- 格式库/示例走 Flutter assets;状态持久化用 `shared_preferences`
+- 大文件支持:>50MB 自动切换文件窗口读,**1GB 级文件可加载与 Hex 跳转**
+- 格式库/示例走 Flutter assets(bundle);状态持久化用 `shared_preferences`
 
 ## 功能
 
+三个页面(窄屏底部导航;宽屏 ≥900dp 三栏同屏):
+
 | 页面 | 能力 |
 |---|---|
-| 格式库 | 分类浏览 + 搜索全部 192 个官方格式;一键加载示例(sample_raw.pcap / sample_eth.pcap / demo_custom.bin) |
-| 定义 | .ksy 等宽编辑器;解析按钮;数据信息 |
-| 解析树 | 懒加载树、枚举标签、偏移/大小、错误节点保留部分树、导出 JSON 到剪贴板 |
-| Hex | 字节级选区高亮、点击反查所属节点、随树选择自动滚动、offset 跳转 |
+| 文件 | **示例文件**(自带配对 schema)、**官方格式库** (192,分类折叠)、**自定义格式库**(从手机添加 .ksy,保存在应用目录,可删除);搜索平铺命中项 |
+| 定义 | .ksy 编辑器:**语法高亮**(键/类型/数字/字符串/注释)、**保存**(💾 到自定义库,来源感知+脏标记)、当前 schema 显示、**魔数识别**(数据与 schema 不符时一键「载入 PCAP 格式」) |
+| 解析 | 上半**解析树**(懒加载、枚举标签、偏移/大小、错误保留部分树、JSON 导出),下半 **Hex**(字节级高亮、点击反查节点、offset 跳转),**中间分割条可拖动调比例**(记忆位置) |
 
 引擎支持:动态端序 switch、枚举(含表达式内 `scope::label`)、位域 b1..b64、
 参数化类型 `protocol_body(protocol)`、跨文件 imports、instances(pos/value)、
 repeat eos/expr/until、contents/valid 校验、zlib、C 风格三元与整数除法。
-限制:无 calc-type / 多 IO 流 / 自定义 process / 代码生成。
+
+大文件策略:≤50MB 进内存;>50MB 走 `FileSource`(RandomAccessFile + 256KB
+窗口缓存);>16MB 的字节字段仅驻留头部并标注「截断」;Hex 视图上限 64MB
+(超出用跳转框直达);解析受 12 万节点上限保护,超限优雅中止并保留部分树。
+
+限制:无 calc-type / 多 IO 流 / 自定义 process / 代码生成;解析为同步执行
+(超大数组的惰性解析列入后续版本)。
 
 ## 开发
 
@@ -40,7 +48,7 @@ flutter build apk --release --target-platform android-arm64
 `pubspec.yaml`、`lib/version.dart`、git 标签名三者必须一致:
 
 ```bash
-V=0.2.6; N=8        # 版本号 与 构建号(每次发布 +1)
+V=0.3.2; N=11       # 版本号 与 构建号(每次发布 +1)
 sed -i "s/^version: .*/version: $V+$N/" pubspec.yaml
 sed -i "s/const String appVersion = '.*';/const String appVersion = '$V';/" lib/version.dart
 sed -i "s/const String appBuild = '.*';/const String appBuild = '$N';/" lib/version.dart
@@ -111,11 +119,21 @@ print(r['head_sha'][:7], r['status'], r['conclusion'])"
 ## 结构
 
 ```
-lib/engine/         纯 Dart .ksy 解释引擎(expr 表达式解析器 / node / ksy_engine)
-lib/                UI(格式库 / 编辑 / 解析树 / Hex)+ 状态中心
-assets/formats/     官方格式库快照(kaitai_struct_formats)
-assets/samples/     演示二进制(tools/gen_samples.py 可再生)
+lib/engine/         纯 Dart .ksy 解释引擎
+  ├─ expr.dart      表达式解析与求值(词法 + 递归下降,受限白名单)
+  ├─ source.dart    DataSource 抽象(MemorySource / FileSource 窗口读)
+  ├─ node.dart      解析树节点与 JSON 导出
+  └─ ksy_engine.dart 解释器主体(模块/import/枚举/位域/参数化类型)
+lib/                UI 与状态
+  ├─ app_state.dart 状态中心(数据源切换/格式注册表/自定义库/持久化)
+  ├─ ksy_highlighter.dart  .ksy 语法高亮(buildTextSpan 覆写)
+  ├─ main.dart      应用壳(响应式布局/导航/文件选择)
+  └─ pages/         文件 / 定义 / 解析(树+Hex 可拖分栏)
+assets/
+  ├─ formats/       官方格式库源快照(kaitai_struct_formats)
+  ├─ formats_bundle.json  打包产物(tools/gen_bundle.py 由 formats/ 生成)
+  └─ samples/       演示二进制 + 配对 schema(tools/gen_samples.py 可再生)
 test/               引擎回归测试
-tools/              资产索引/样本生成脚本
+tools/              样本与 bundle 生成脚本
 reference/          早期 Flet+Python 原型(留档,可对照语义)
 ```
