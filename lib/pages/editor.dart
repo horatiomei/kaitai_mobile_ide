@@ -1,4 +1,4 @@
-/// .ksy 编辑页:语法高亮 + 自动补全 + 保存(标题栏 💾)。
+/// .ksy 编辑页:语法高亮 + 底部候选 dock 的自动补全 + 保存(标题栏 💾)。
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,6 +21,8 @@ class _EditorPageState extends State<EditorPage> {
   late final AppState _state;
   int _fragStart = 0;
   bool _programmatic = false;
+  List<String> _suggestions = const [];
+  bool _suggestOn = true;
 
   /// 补全词典:常用键(带 ": ")、类型、取值
   static const List<String> _dict = [
@@ -43,7 +45,10 @@ class _EditorPageState extends State<EditorPage> {
     _ctrl = KsyHighlighter(text: _state.ksyText);
     _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
     _focus = FocusNode();
+    _suggestOn = _state.suggestOn;
     _state.addListener(_syncFromState);
+    _ctrl.addListener(_recomputeSuggestions);
+    _recomputeSuggestions();
   }
 
   void _syncFromState() {
@@ -52,48 +57,83 @@ class _EditorPageState extends State<EditorPage> {
     if (_ctrl.text != _state.ksyText) {
       _ctrl.text = _state.ksyText;
       _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
+      _recomputeSuggestions();
+    }
+    if (_state.suggestOn != _suggestOn) {
+      _suggestOn = _state.suggestOn;
+      _recomputeSuggestions();
     }
   }
 
   @override
   void dispose() {
     _state.removeListener(_syncFromState);
+    _ctrl.removeListener(_recomputeSuggestions);
     _ctrl.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  // ---------------- 自动补全 ----------------
-  Iterable<String> _options(TextEditingValue v) {
+  // ---------------- 自动补全(底部 dock) ----------------
+  void _recomputeSuggestions() {
+    if (!_suggestOn) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
+    }
+    final v = _ctrl.value;
+    final text = v.text;
+    // 输入法组合中不弹(防拼音期闪烁)
+    if (v.composing.isValid) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
+    }
     final sel = v.selection.baseOffset;
-    if (!v.selection.isValid || sel < 0 || sel > v.text.length) {
-      return const Iterable.empty();
+    if (sel < 0 || sel > text.length) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
     }
     var start = sel;
     while (start > 0 &&
-        RegExp(r'[\w.\-]').hasMatch(v.text.substring(start - 1, start))) {
+        _isWordChar(text.substring(start - 1, start))) {
       start--;
     }
-    if (sel == start) return const Iterable.empty();
     _fragStart = start;
-    final frag = v.text.substring(start, sel).toLowerCase();
-    if (frag.isEmpty) return const Iterable.empty();
-    final out = <String>[];
-    for (final o in [..._dict, ..._schemaTypeNames()]) {
-      final ol = o.toLowerCase();
-      if (ol.startsWith(frag) && ol != frag) {
-        out.add(o);
-        if (out.length >= 8) break;
+    final frag = text.substring(start, sel);
+    List<String> next = const [];
+    // 触发条件:词片段 >= 2 字符
+    if (frag.length >= 2 && frag.length <= 24) {
+      final fl = frag.toLowerCase();
+      next = [];
+      for (final o in [..._dict, ..._schemaTypeNames()]) {
+        final ol = o.toLowerCase();
+        if (ol.startsWith(fl) && ol != fl) {
+          next.add(o);
+          if (next.length >= 6) break;
+        }
       }
     }
-    return out;
+    final old = _suggestions;
+    var same = old.length == next.length;
+    if (same) {
+      for (var i = 0; i < old.length; i++) {
+        if (old[i] != next[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (!same) {
+      setState(() => _suggestions = next);
+    }
   }
 
+  static bool _isWordChar(String c) =>
+      RegExp(r'[\w.\-]').hasMatch(c) && c != ':';
+
   List<String> _schemaTypeNames() {
-    final t = _state.ksyText;
+    final t = _ctrl.text;
     final idx = t.indexOf('types:');
     if (idx < 0) return const [];
-    // types: 块 = 从该行起到下一个缩进 ≤1 的非空行
     final lines = t.substring(idx).split('\n');
     final out = <String>[];
     for (var i = 1; i < lines.length; i++) {
@@ -120,6 +160,7 @@ class _EditorPageState extends State<EditorPage> {
     );
     _state.setKsyText(newText);
     _programmatic = false;
+    _recomputeSuggestions();
   }
 
   @override
@@ -145,8 +186,7 @@ class _EditorPageState extends State<EditorPage> {
                     _state.data == null
                         ? '数据:未加载(右上 📂 或首页示例)'
                         : '数据:${_state.dataName}(${_state.data!.length} 字节)',
-                    style:
-                        TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text('schema:${schemaId ?? '未知'}',
@@ -182,55 +222,57 @@ class _EditorPageState extends State<EditorPage> {
       ),
       Expanded(
         child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: RawAutocomplete<String>(
-            textEditingController: _ctrl,
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+          child: TextField(
+            controller: _ctrl,
             focusNode: _focus,
-            optionsBuilder: _options,
-            onSelected: _applySuggestion,
-            optionsViewBuilder: (context, onSelected, options) => Align(
-              alignment: Alignment.topLeft,
-              child: Material(
-                elevation: 6,
-                borderRadius: BorderRadius.circular(8),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 220),
-                  child: ListView(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    children: [
-                      for (final o in options)
-                        ListTile(
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          title: Text(o,
-                              style: const TextStyle(
-                                  fontSize: 12.5, fontFamily: 'monospace')),
-                          onTap: () => onSelected(o),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            maxLines: null,
+            expands: true,
+            textAlignVertical: TextAlignVertical.top,
+            style: const TextStyle(
+                fontSize: 12.5, fontFamily: 'monospace', height: 1.35),
+            decoration: InputDecoration(
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: const EdgeInsets.all(10),
             ),
-            fieldViewBuilder: (context, ctrl, focus, onSubmitted) => TextField(
-              controller: _ctrl,
-              focusNode: _focus,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              style: const TextStyle(
-                  fontSize: 12.5, fontFamily: 'monospace', height: 1.35),
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8)),
-                contentPadding: const EdgeInsets.all(10),
-              ),
-              onChanged: _state.setKsyText,
-            ),
+            onChanged: _state.setKsyText,
           ),
         ),
       ),
+      // 候选 dock:固定在编辑区底部(键盘上方),横向 chips
+      if (_suggestions.isNotEmpty)
+        Container(
+          height: 46,
+          color: const Color(0xFF1b2330),
+          child: Row(children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 4),
+              child: Icon(Icons.auto_awesome,
+                  size: 14, color: Colors.grey.shade600),
+            ),
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                children: [
+                  for (final o in _suggestions)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 8),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(o,
+                            style: const TextStyle(
+                                fontSize: 11.5, fontFamily: 'monospace')),
+                        onPressed: () => _applySuggestion(o),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ]),
+        ),
     ]);
   }
 }

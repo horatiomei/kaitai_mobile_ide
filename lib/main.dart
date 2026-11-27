@@ -197,6 +197,12 @@ class _ShellState extends State<Shell> {
         ),
         actions: [
           IconButton(
+              tooltip: _state.suggestOn ? '关闭自动补全' : '开启自动补全',
+              onPressed: _state.toggleSuggest,
+              icon: Icon(_state.suggestOn
+                  ? Icons.tips_and_updates
+                  : Icons.tips_and_updates_outlined)),
+          IconButton(
               tooltip: _state.ksyDirty ? '保存 .ksy(有未保存改动)' : '保存 .ksy',
               onPressed: _saveKsy,
               icon: Icon(Icons.save_outlined,

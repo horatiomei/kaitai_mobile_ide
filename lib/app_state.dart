@@ -40,6 +40,7 @@ class AppState extends ChangeNotifier {
   String? ksyOriginKind;
   String? ksyOriginName;
   bool ksyDirty = false;
+  bool suggestOn = true; // 编辑器自动补全开关
 
   SharedPreferences? _prefs;
   Directory? _supportDir;
@@ -65,6 +66,7 @@ class AppState extends ChangeNotifier {
       if (saved != null && saved.isNotEmpty) ksyText = saved;
       tab = (p.getInt('tab') ?? 0).clamp(0, 2);
       splitRatio = (p.getDouble('split_ratio') ?? 0.55).clamp(0.12, 0.88);
+      suggestOn = p.getBool('autosuggest') ?? true;
       final dataName = p.getString('data_name');
       if (dataName != null && dataName.isNotEmpty && _supportDir != null) {
         try {
@@ -114,6 +116,12 @@ class AppState extends ChangeNotifier {
   void setSplitRatio(double v) {
     splitRatio = v;
     _prefs?.setDouble('split_ratio', v);
+    notifyListeners();
+  }
+
+  void toggleSuggest() {
+    suggestOn = !suggestOn;
+    _prefs?.setBool('autosuggest', suggestOn);
     notifyListeners();
   }
 
