@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.TravelExplore
-import androidx.compose.material3.ActionChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -134,7 +137,7 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
                 ?.substringAfterLast('/')?.removeSuffix(".ksy")
             if (detected != null && detectedId != null &&
                 (state.schemaId == null || detectedId != state.schemaId)) {
-                ActionChip(
+                AssistChip(
                     onClick = {
                         val ok = state.applyDetectedSchema()
                         android.widget.Toast.makeText(
@@ -185,7 +188,7 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
         val suggestions = remember(tf, state.suggestOn, state.ksyText) {
             if (!state.suggestOn) emptyList() else computeSuggestions(tf, state.ksyText)
         }
-        if (suggestions.isNotEmpty) {
+        if (suggestions.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().height(44.dp).background(t.dock)
                     .horizontalScroll(rememberScrollState()),

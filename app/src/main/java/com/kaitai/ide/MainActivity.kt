@@ -67,10 +67,13 @@ import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.ActionChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -79,11 +82,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -200,9 +206,11 @@ private fun rowTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Shell(state: AppState) {
     val ctx = LocalContext.current
+    val compact = screenWidthDp() < 900
     var showThemePicker by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
@@ -252,7 +260,7 @@ fun Shell(state: AppState) {
         if (state.source == null) { toast(ctx, "尚未加载数据:先 📂 打开文件"); return }
         toast(ctx, "解析中…")
         state.parse()
-        if (screenWidthDp() < 900) state.setTab(2)
+        if (compact) state.setTab(2)
         if (state.parseError != null) toast(ctx, "解析失败:${state.parseError}")
         else toast(ctx, "解析完成 ✔")
     }
@@ -274,6 +282,7 @@ fun Shell(state: AppState) {
     if (showThemePicker) {
         ThemePickerSheet(
             current = state.themeId,
+            dim = state.themeDim(),
             onDismiss = { showThemePicker = false },
             onPick = { state.setTheme(it); showThemePicker = false },
         )
@@ -368,11 +377,11 @@ fun Shell(state: AppState) {
         },
     ) { padding ->
         val library = FilesPage(state = state, onLoaded = {
-            if (screenWidthDp() < 900) state.setTab(1)
+            if (compact) state.setTab(1)
         })
         val editor = EditorPage(state = state, onApplyDetected = {
             val ok = state.applyDetectedSchema()
-            if (ok && screenWidthDp() < 900) state.setTab(2)
+            if (ok && compact) state.setTab(2)
             ok
         })
         val parse = ParsePage(state = state)
@@ -693,25 +702,26 @@ fun SaveNameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThemePickerSheet(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun ThemePickerSheet(current: String, dim: Color, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Text("选择主题", fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(16.dp, 4.dp))
             for (t in themes) {
                 ListItem(
+                    modifier = Modifier.clickable { onPick(t.id) },
                     headlineContent = { Text(t.name, fontSize = 14.sp) },
                     leadingContent = {
                         Icon(
                             if (t.id == current) Icons.Filled.CheckCircle
                             else Icons.Outlined.Circle,
                             null,
-                            tint = if (t.id == current) t.accent else state.themeDim(),
+                            tint = if (t.id == current) t.accent else dim,
                             modifier = Modifier.height(20.dp),
                         )
                     },
-                    onClick = { onPick(t.id) },
                 )
             }
         }

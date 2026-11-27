@@ -15,14 +15,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 class KsyVisualTransformation(private val palette: KsyPalette) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val src = text.text
-        if (src.length > 200_000) return TransformedText(text, Offset.Identity)
+        if (src.length > 200_000) return TransformedText(text, OffsetMapping.Identity)
         val out = AnnotatedString.Builder()
         val lines = src.split('\n')
         lines.forEachIndexed { idx, line ->
             if (idx > 0) out.append('\n')
             appendLineSpans(out, line, palette)
         }
-        return TransformedText(out.toAnnotatedString(), Offset.Identity)
+        return TransformedText(out.toAnnotatedString(), OffsetMapping.Identity)
     }
 }
 

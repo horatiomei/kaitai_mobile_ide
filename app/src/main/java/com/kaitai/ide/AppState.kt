@@ -77,9 +77,6 @@ class AppState(private val context: Context) {
 
     fun themeDim(): Color = theme.dim
     fun themeBar(): Color = theme.bar
-
-    fun themeDim(): Color = theme.dim
-    fun themeBar(): Color = theme.bar
     var itp: Interpreter? = null
     private val assetFormats = mutableMapOf<String, String>()
 
@@ -316,6 +313,43 @@ class AppState(private val context: Context) {
         val before = arr.children.size
         it.loadMoreArrayElements(arr, 50)
         return arr.children.size - before
+    }
+
+    // ---------------- Hex/文本搜索 ----------------
+    /// 在数据源中搜索字节序列(已转为 0-255 的 Int 列表),命中写入 searchHits。
+    fun searchAll(pattern: List<Int>): Int {
+        val s = source ?: return 0
+        searching = true
+        val hits = mutableListOf<Long>()
+        try {
+            if (pattern.isNotEmpty()) {
+                val pat = ByteArray(pattern.size) { (pattern[it] and 0xFF).toByte() }
+                val cap = minOf(s.length, maxHexBytes)
+                val chunk = 1L shl 20
+                var pos = 0L
+                var overlap = 0L
+                while (pos < cap && hits.size < 500) {
+                    val start = pos - overlap
+                    val buf = s.slice(start, minOf(cap, pos + chunk))
+                    var i = 0
+                    while (i + pat.size <= buf.size && hits.size < 500) {
+                        var j = 0
+                        while (j < pat.size && buf[i + j] == pat[j]) j++
+                        if (j == pat.size) {
+                            val abs = start + i
+                            if (abs >= 0 && abs < cap) hits.add(abs)
+                        }
+                        i++
+                    }
+                    overlap = (pat.size - 1).toLong()
+                    pos += chunk
+                }
+            }
+        } finally {
+            searching = false
+        }
+        searchHits = hits
+        return hits.size
     }
 
     // ---------------- 错误定位 ----------------

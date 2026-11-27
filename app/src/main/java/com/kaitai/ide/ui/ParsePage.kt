@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.DataObject
@@ -31,11 +33,16 @@ import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material3.ActionChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import kotlin.math.max
+import kotlin.math.min
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,8 +74,8 @@ fun ParsePage(state: AppState) {
 
     Column(Modifier.fillMaxSize()) {
         TreeSection(
-            state = state,
-            weight = state.splitRatio,
+            state,
+            Modifier.fillMaxWidth().weight(state.splitRatio),
             onMenu = { menuNode = it },
         )
         Box(
@@ -88,7 +95,7 @@ fun ParsePage(state: AppState) {
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                         RoundedCornerShape(2.dp)))
         }
-        HexSection(state, weight = 1f - state.splitRatio)
+        HexSection(state, Modifier.fillMaxWidth().weight(1f - state.splitRatio))
     }
     if (menuNode != null) {
         ModalBottomSheet(onDismissRequest = { menuNode = null }) {
@@ -97,12 +104,13 @@ fun ParsePage(state: AppState) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TreeSection(state: AppState, weight: Float, onMenu: (Node) -> Unit) {
+fun TreeSection(state: AppState, modifier: Modifier = Modifier, onMenu: (Node) -> Unit) {
     val t = state.theme
     var q by remember { mutableStateOf(state.treeQuery) }
 
-    Column(Modifier.fillMaxWidth().weight(weight)) {
+    Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(6.dp, 6.dp, 6.dp, 0.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -130,7 +138,7 @@ fun TreeSection(state: AppState, weight: Float, onMenu: (Node) -> Unit) {
                 modifier = Modifier.weight(1f),
             )
         }
-        if (state.treeQuery.isNotEmpty) {
+        if (state.treeQuery.isNotEmpty()) {
             Text("过滤:${state.treeQuery.trim()}",
                 fontSize = 11.sp, color = t.accent,
                 modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
@@ -324,31 +332,31 @@ fun NodeMenuContent(state: AppState, n: Node, onDismiss: () -> Unit) {
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
         ListItem(
+            modifier = Modifier.clickable { copy(n.displayValue(maxLen = 4096)) },
             headlineContent = { Text("复制值", fontSize = 13.sp) },
             leadingContent = { Icon(Icons.Outlined.DataObject, null,
                 modifier = Modifier.height(18.dp)) },
-            onClick = { copy(n.displayValue(maxLen = 4096)) },
         )
         ListItem(
+            modifier = Modifier.clickable { copy(hexOf(n)) },
             headlineContent = { Text("复制十六进制", fontSize = 13.sp) },
             leadingContent = { Icon(Icons.Outlined.Tag, null,
                 modifier = Modifier.height(18.dp)) },
-            onClick = { copy(hexOf(n)) },
         )
         ListItem(
+            modifier = Modifier.clickable { copy(toJsonString(n.toJson())) },
             headlineContent = { Text("复制子树 JSON", fontSize = 13.sp) },
             leadingContent = { Icon(Icons.Outlined.Calculate, null,
                 modifier = Modifier.height(18.dp)) },
-            onClick = { copy(toJsonString(n.toJson())) },
         )
         ListItem(
-            headlineContent = { Text("在 Hex 中查看", fontSize = 13.sp) },
-            leadingContent = { Icon(Icons.Outlined.List, null,
-                modifier = Modifier.height(18.dp)) },
-            onClick = {
+            modifier = Modifier.clickable {
                 state.select(n)
                 onDismiss()
             },
+            headlineContent = { Text("在 Hex 中查看", fontSize = 13.sp) },
+            leadingContent = { Icon(Icons.Outlined.List, null,
+                modifier = Modifier.height(18.dp)) },
         )
     }
 }
@@ -356,7 +364,7 @@ fun NodeMenuContent(state: AppState, n: Node, onDismiss: () -> Unit) {
 // ---------------- Hex 区 ----------------
 
 @Composable
-fun HexSection(state: AppState, weight: Float) {
+fun HexSection(state: AppState, modifier: Modifier = Modifier) {
     val t = state.theme
     var searchOpen by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf("hex") }
@@ -407,7 +415,7 @@ fun HexSection(state: AppState, weight: Float) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().weight(weight)) {
+    Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(10.dp, 6.dp, 10.dp, 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -476,9 +484,9 @@ fun HexSection(state: AppState, weight: Float) {
                     fontSize = 11.sp, color = t.dim,
                     modifier = Modifier.padding(start = 10.dp, end = 6.dp),
                 )
-                LazyRow(Modifier.weight(1f), padding = PaddingValues(horizontal = 4.dp)) {
+                LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
                     items(state.searchHits.take(50)) { off ->
-                        ActionChip(
+                        AssistChip(
                             onClick = { gotoOffset(off) },
                             label = { Text("0x${off.toString(16)}",
                                 fontSize = 10.5.sp, fontFamily = FontFamily.Monospace) },
@@ -509,7 +517,7 @@ fun HexSection(state: AppState, weight: Float) {
             Spacer(Modifier.width(6.dp))
             Text("跳转", fontSize = 12.sp, color = t.accent,
                 modifier = Modifier.clickable {
-                    val s0 = jump.text.trim().lowercase()
+                    val s0 = jump.trim().lowercase()
                     if (s0.isEmpty() || state.source == null) return@clickable
                     val off = (if (s0.startsWith("0x")) s0.drop(2).toLongOrNull(16)
                                else s0.toLongOrNull(16) ?: s0.toLongOrNull())
@@ -538,6 +546,7 @@ fun HexSection(state: AppState, weight: Float) {
 
 private const val HEX_ROW_H = 20
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HexRow(state: AppState, row: Long) {
     val s = state
