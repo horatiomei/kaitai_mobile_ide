@@ -12,7 +12,6 @@ import com.kaitai.ide.engine.DataSource
 import com.kaitai.ide.engine.FileSource
 import com.kaitai.ide.engine.Interpreter
 import com.kaitai.ide.engine.KsyError
-import com.kaitai.ide.engine.KsyError as KE
 import com.kaitai.ide.engine.MemorySource
 import com.kaitai.ide.engine.Node
 import com.kaitai.ide.engine.loadKsyMap

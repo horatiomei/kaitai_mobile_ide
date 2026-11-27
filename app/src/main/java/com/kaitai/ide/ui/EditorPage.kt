@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
@@ -36,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaitai.ide.AppState
 import com.kaitai.ide.KsyVisualTransformation
-import com.kaitai.ide.ThemeSpec
 
 private val editorDict = listOf(
     "meta:", "seq:", "types:", "instances:", "enums:", "params:",
@@ -66,8 +66,6 @@ private fun schemaTypeNames(text: String): List<String> {
     return out
 }
 
-private fun Char.isWordChar(): Boolean = isLetterOrDigit() || this == '_' || this == '.' || this == '-'
-
 private fun computeSuggestions(tf: TextFieldValue, schemaText: String): List<String> {
     if (tf.composition != null) return emptyList() // IME 组合中不弹
     val sel = tf.selection.min
@@ -86,12 +84,15 @@ private fun computeSuggestions(tf: TextFieldValue, schemaText: String): List<Str
     return out
 }
 
+private fun Char.isWordChar(): Boolean =
+    isLetterOrDigit() || this == '_' || this == '.' || this == '-'
+
 @Composable
 fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
     val t = state.theme
     val ctx = LocalContext.current
-    val focusRequester = remember { FocusRequester() }
     var tf by remember { mutableStateOf(TextFieldValue(state.ksyText)) }
+    val focusRequester = remember { FocusRequester() }
     var programmatic by remember { mutableStateOf(false) }
 
     // 外部更新(格式库/保存/示例)时回填
@@ -216,24 +217,5 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
                 }
             }
         }
-    }
-}
-
-private fun TextField(
-    value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit,
-    textStyle: TextStyle, modifier: Modifier,
-    visualTransformation: VisualTransformation,
-    decorationBox: @Composable (inner: @Composable () -> Unit) -> Unit,
-) {
-    // 极简自定义文本框:BasicTextField + 背景(便于完全控制样式)
-    Box(modifier = modifier.background(Color(0xFF10161d), RoundedCornerShape(8.dp))) {
-        androidx.compose.foundation.text.BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = textStyle,
-            visualTransformation = visualTransformation,
-            modifier = Modifier.fillMaxSize().padding(10.dp),
-            decorationBox = decorationBox,
-        )
     }
 }
