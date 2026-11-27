@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -168,7 +168,7 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
             }
         }
         Box(Modifier.weight(1f).padding(10.dp, 8.dp, 10.dp, 6.dp)) {
-            TextField(
+            BasicTextField(
                 value = tf,
                 onValueChange = {
                     programmatic = true
@@ -181,6 +181,7 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
                     color = t.hexFg, lineHeight = 17.sp),
                 modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
                 visualTransformation = KsyVisualTransformation(t.palette),
+                cursorBrush = SolidColor(t.accent),
                 decorationBox = { inner -> Box(Modifier.fillMaxSize()) { inner() } },
             )
         }

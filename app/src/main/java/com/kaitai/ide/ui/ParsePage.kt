@@ -61,12 +61,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kaitai.ide.AppState
+import com.kaitai.ide.toJsonString
 import com.kaitai.ide.engine.Node
 import com.kaitai.ide.engine.NodeKind
 import kotlinx.coroutines.launch
 
 data class FNode(val node: Node, val kids: List<FNode>)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParsePage(state: AppState) {
     var menuNode by remember { mutableStateOf<Node?>(null) }
