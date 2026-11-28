@@ -118,7 +118,7 @@ fun TreeSection(state: AppState, modifier: Modifier = Modifier, onMenu: (Node) -
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("重析", fontSize = 12.sp, color = t.accent,
-                modifier = Modifier.clickable { state.parse() }
+                modifier = Modifier.clickable { state.parseAsync() }
                     .padding(horizontal = 8.dp, vertical = 4.dp))
             Text("过滤", fontSize = 12.sp, color = t.accent,
                 modifier = Modifier.clickable {
@@ -408,8 +408,7 @@ fun HexSection(state: AppState, modifier: Modifier = Modifier) {
                 android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        kotlinx.coroutines.MainScope().launch {
-            val n = state.searchAll(pattern)
+        state.searchAsync(pattern) { n ->
             if (n == 0) {
                 android.widget.Toast.makeText(ctx, "未找到匹配",
                     android.widget.Toast.LENGTH_SHORT).show()

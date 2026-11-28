@@ -266,10 +266,11 @@ fun Shell(state: AppState) {
     fun parse() {
         if (state.source == null) { toast(ctx, "尚未加载数据:先 📂 打开文件"); return }
         toast(ctx, "解析中…")
-        state.parse()
         if (compact) state.setTab(2)
-        if (state.parseError != null) toast(ctx, "解析失败:${state.parseError}")
-        else toast(ctx, "解析完成 ✔")
+        state.parseAsync { ok ->
+            if (ok) toast(ctx, "解析完成 ✔")
+            else toast(ctx, "解析失败:${state.parseError ?: "未知错误"}")
+        }
     }
 
     if (showSaveDialog) {

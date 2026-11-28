@@ -16,7 +16,11 @@ import com.kaitai.ide.engine.KsyError
 import com.kaitai.ide.engine.MemorySource
 import com.kaitai.ide.engine.Node
 import com.kaitai.ide.engine.loadKsyMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,6 +62,21 @@ class AppState(private val context: Context) {
     var suggestOn by mutableStateOf(true)
     var themeId by mutableStateOf("github-dark")
     var parsing by mutableStateOf(false)
+
+    // 后台计算:解析/搜索在 Dispatchers.Default 执行,状态回主线程提交;
+    // 换数据或重复触发会取消旧任务,旧结果不覆盖新状态。
+    private val computeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var parseJob: Job? = null
+    private var searchJob: Job? = null
+    private var parseGen = 0L
+    private var searchGen = 0L
+
+    private fun invalidateCompute() {
+        parseGen++
+        searchGen++
+        parseJob?.cancel()
+        searchJob?.cancel()
+    }
 
     val theme: ThemeSpec get() = themeById(themeId)
 
@@ -152,6 +171,7 @@ class AppState(private val context: Context) {
 
     // ---------------- 数据 ----------------
     fun setData(name: String, bytes: ByteArray) {
+        invalidateCompute()
         data = bytes
         source = MemorySource(bytes)
         sourceLen = bytes.size.toLong()
@@ -166,6 +186,7 @@ class AppState(private val context: Context) {
     }
 
     fun loadDataFile(path: String, name: String, size: Long) {
+        invalidateCompute()
         try {
             if (size > fileBackedThreshold) {
                 source?.close()
@@ -281,30 +302,50 @@ class AppState(private val context: Context) {
         }
     }
 
-    // ---------------- 解析 ----------------
-    fun parse() {
+    // ---------------- 解析(后台) ----------------
+    /// 解析在 Dispatchers.Default 执行,完成后回主线程提交状态;
+    /// 期间再次解析/换数据会取消旧任务,旧结果不覆盖新状态。
+    fun parseAsync(onDone: (Boolean) -> Unit = {}) {
         val s = source ?: run {
             root = null
             parseError = "尚未加载数据文件:请先在右上 📂 选择文件"
+            onDone(false)
             return
         }
+        parseJob?.cancel()
+        val gen = ++parseGen
         parsing = true
-        try {
-            val schema = loadKsyMap(ksyText)
-            val itp = Interpreter(loadKsyMap(ksyText), s,
-                loader = { p -> synchronized(assetFormats) { assetFormats["$p.ksy"] } })
-            itp2 = itp
-            val r = itp.parse()
-            root = r.root
-            parseError = if (r.error == null) null
-                else "[schema: ${r.root.id}] ${r.error}" +
-                    (detectedLabel?.let { "｜数据疑似 $it" } ?: "")
-        } catch (e: Exception) {
-            root = null
-            parseError = e.message ?: e.toString()
+        val text = ksyText
+        val maybe = detectedLabel
+        parseJob = computeScope.launch {
+            var newRoot: Node? = null
+            var err: String? = null
+            var itpRef: Interpreter? = null
+            try {
+                val itp = Interpreter(loadKsyMap(text), s,
+                    loader = { p -> synchronized(assetFormats) { assetFormats["$p.ksy"] } })
+                val r = itp.parse()
+                newRoot = r.root
+                err = if (r.error == null) null
+                    else "[schema: ${r.root.id}] ${r.error}" +
+                        (maybe?.let { "｜数据疑似 $it" } ?: "")
+                itpRef = itp
+            } catch (e: Exception) {
+                err = e.message ?: e.toString()
+            }
+            withContext(Dispatchers.Main) {
+                if (gen != parseGen) return@withContext
+                itp2 = itpRef
+                root = newRoot
+                parseError = err
+                parsing = false
+            }
+            withContext(Dispatchers.Main) { onDone(err == null) }
         }
-        parsing = false
     }
+
+    /// 兼容入口:等价 parseAsync()。
+    fun parse() = parseAsync()
 
     var itp2: Interpreter? = null // 保留解释器实例供惰性数组续载
 
@@ -316,41 +357,50 @@ class AppState(private val context: Context) {
         return arr.children.size - before
     }
 
-    // ---------------- Hex/文本搜索 ----------------
-    /// 在数据源中搜索字节序列(已转为 0-255 的 Int 列表),命中写入 searchHits。
-    fun searchAll(pattern: List<Int>): Int {
-        val s = source ?: return 0
+    // ---------------- Hex/文本搜索(后台) ----------------
+    /// 在数据源中搜索字节序列(已转为 0-255 的 Int 列表),命中写入 searchHits;
+    /// 计算在 Dispatchers.Default,换数据/新搜索会取消旧任务。
+    fun searchAsync(pattern: List<Int>, onDone: (Int) -> Unit = {}) {
+        val s = source ?: return
+        searchJob?.cancel()
+        val gen = ++searchGen
         searching = true
-        val hits = mutableListOf<Long>()
-        try {
-            if (pattern.isNotEmpty()) {
-                val pat = ByteArray(pattern.size) { (pattern[it] and 0xFF).toByte() }
-                val cap = minOf(s.length, maxHexBytes)
-                val chunk = 1L shl 20
-                var pos = 0L
-                var overlap = 0L
-                while (pos < cap && hits.size < 500) {
-                    val start = pos - overlap
-                    val buf = s.slice(start, minOf(cap, pos + chunk))
-                    var i = 0
-                    while (i + pat.size <= buf.size && hits.size < 500) {
-                        var j = 0
-                        while (j < pat.size && buf[i + j] == pat[j]) j++
-                        if (j == pat.size) {
-                            val abs = start + i
-                            if (abs >= 0 && abs < cap) hits.add(abs)
+        searchJob = computeScope.launch {
+            val hits = mutableListOf<Long>()
+            try {
+                if (pattern.isNotEmpty()) {
+                    val pat = ByteArray(pattern.size) { (pattern[it] and 0xFF).toByte() }
+                    val cap = minOf(s.length, maxHexBytes)
+                    val chunk = 1L shl 20
+                    var pos = 0L
+                    var overlap = 0L
+                    while (pos < cap && hits.size < 500) {
+                        val start = pos - overlap
+                        val buf = s.slice(start, minOf(cap, pos + chunk))
+                        var i = 0
+                        while (i + pat.size <= buf.size && hits.size < 500) {
+                            var j = 0
+                            while (j < pat.size && buf[i + j] == pat[j]) j++
+                            if (j == pat.size) {
+                                val abs = start + i
+                                if (abs >= 0 && abs < cap) hits.add(abs)
+                            }
+                            i++
                         }
-                        i++
+                        overlap = (pat.size - 1).toLong()
+                        pos += chunk
                     }
-                    overlap = (pat.size - 1).toLong()
-                    pos += chunk
                 }
+            } catch (_: Exception) {
+                // 源被关闭/替换:放弃本轮
             }
-        } finally {
-            searching = false
+            withContext(Dispatchers.Main) {
+                if (gen != searchGen) return@withContext
+                searchHits = hits
+                searching = false
+            }
+            withContext(Dispatchers.Main) { onDone(hits.size) }
         }
-        searchHits = hits
-        return hits.size
     }
 
     // ---------------- 错误定位 ----------------
@@ -410,7 +460,7 @@ class AppState(private val context: Context) {
         ksyOriginName = asset
         ksyDirty = false
         prefs.edit().putString("ksy_text", text).apply()
-        parse()
+        parseAsync()
         return true
     }
 
