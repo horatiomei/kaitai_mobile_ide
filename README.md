@@ -66,6 +66,8 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
 - **v0.7.4** minSdk 29→24(支持 Android 7.0+;dex 转压缩,包再降至 1.66MB)
 - **v0.7.5** 补 `state.init()`(官方库/示例配对/全部持久化恢复生效)、折叠 chevron、
   标题栏重排(常驻「数据 · ksy」小字)、💡 开关挪入定义页、文件页搜索框紧凑化
+- **v0.7.6** 解析与 Hex 搜索移入后台协程(Dispatchers.Default):1GB 级文件解析/
+  全量搜索不再卡 UI;换数据或重复触发自动取消旧任务,状态回主线程提交
 
 ## 功能
 
@@ -95,9 +97,10 @@ repeat eos/expr/until、contents/valid 校验、zlib、C 风格三元与整数�
 
 错误定位:解析错误自动提取字段 id 并给出 .ksy 中的**行号与原文**(定义页一键跳转)。
 
-限制:无 calc-type / 多 IO 流 / 自定义 process / 代码生成;解析为同步执行
-(惰性数组已使大文件首屏解析瞬时,真正后台线程化与惰性续载的跨线程
-架构列入后续版本)。
+限制:无 calc-type / 多 IO 流 / 自定义 process / 代码生成。解析与 Hex 搜索在
+**后台协程执行**(Dispatchers.Default,不卡 UI;换数据自动取消旧任务);
+惰性数组续载仍同步(每次 50 个,量可忽略)。读路径目前仍在 JVM 堆内
+(RandomAccessFile 窗口),mmap 零拷贝读取列入后续版本。
 
 ## 开发
 
