@@ -57,6 +57,16 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
 | 纯 Flutter | main | v0.2.0–v0.6.0 | 纯 Dart(`lib/engine/`) |
 | Kotlin/Compose | **kotlin-compose** | **v0.7.0+** | 纯 Kotlin(`app/.../engine/`) |
 
+### v0.7.x 各版要点
+
+- **v0.7.0** Kotlin/Compose 首发:引擎 8 项单测对照 Dart 版,CI 改 Gradle 直跑
+- **v0.7.1** release 开启 R8 摇树:APK 39.8MB → 2.74MB(全量 material-icons 是旧包主因)
+- **v0.7.2** 修三页叠压(Compose 页面误作构造值),窄屏切 tab 恢复正常
+- **v0.7.3** 修示例配对 ksy 静默失败;Hex 负号/等宽字体;复制十六进制
+- **v0.7.4** minSdk 29→24(支持 Android 7.0+;dex 转压缩,包再降至 1.66MB)
+- **v0.7.5** 补 `state.init()`(官方库/示例配对/全部持久化恢复生效)、折叠 chevron、
+  标题栏重排(常驻「数据 · ksy」小字)、💡 开关挪入定义页、文件页搜索框紧凑化
+
 ## 功能
 
 三个页面(窄屏底部导航;宽屏 ≥900dp 三栏同屏):
@@ -64,7 +74,7 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
 | 页面 | 能力 |
 |---|---|
 | 文件 | **示例文件**(自带配对 schema)、**最近打开**(大文件免重选)、**官方格式库** (192,分类折叠)、**自定义格式库**(存 /sdcard/KaitaiIDE,➕ 手机添加 / 🌐 URL 导入 / 删除);搜索平铺命中项 |
-| 定义 | .ksy 编辑器:**语法高亮**(配色随主题)、**自动补全**(键/类型/取值/当前 schema 的类型名)、**保存**(💾 到自定义库,来源感知+脏标记)、当前 schema 显示、**魔数识别**(数据与 schema 不符时一键「载入 XX 格式」) |
+| 定义 | .ksy 编辑器:**语法高亮**(配色随主题)、**自动补全**(键/类型/取值/当前 schema 的类型名;💡 开关在本页信息行右端)、**保存**(💾 到自定义库,来源感知+脏标记)、当前 schema 显示、**魔数识别**(数据与 schema 不符时一键「载入 XX 格式」) |
 | 解析 | 上半**解析树**(懒加载、枚举标签、偏移/大小、错误保留部分树、**树过滤搜索**、长按菜单:复制值/hex/子树 JSON/跳 Hex、JSON 复制),下半 **Hex**(等宽字体、字节级选中高亮、点击反查节点、offset 跳转、**HEX/文本搜索**),**中间分割条可拖动调比例**(记忆位置) |
 
 引擎支持:动态端序 switch、枚举(含表达式内 `scope::label`)、位域 b1..b64、
@@ -120,6 +130,15 @@ git push origin kotlin-compose
 # 发版:先按下一节做版本号同步,再打标签
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
+
+## 下载与安装
+
+- 从仓库 **Releases** 页下载 `kaitai_ide_mobile.apk` 安装(arm64-v8a,约 1.7MB)
+- **本仓库为私有**:release 直链在未登录 GitHub 的浏览器里会返回 404——
+  先在浏览器/GitHub App 登录,再打开直链或从 Releases 页进入
+- 系统要求 Android 7.0+(API 24);「所有文件」权限仅 Android 11+ 使用共享存储时需要
+- release 包用 debug 签名,覆盖安装无碍;Flutter 版(main 分支 v0.6.0)与
+  Kotlin 版包名相同,可互相覆盖升级
 
 ## 确认代码 → 发布版本(标准流程)
 
