@@ -10,10 +10,10 @@ android {
 
     defaultConfig {
         applicationId = "com.kaitai.ide"
-        minSdk = 29
+        minSdk = 24
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.7.3"
+        versionCode = 22
+        versionName = "0.7.4"
     }
 
     buildTypes {
