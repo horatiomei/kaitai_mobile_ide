@@ -102,6 +102,24 @@ gradle :app:assembleRelease      # 构建 release APK(debug 签名,直接可装)
 纯引擎调试甚至不需要 Android SDK:引擎与测试只依赖 kotlin-stdlib +
 snakeyaml,可用任意 JVM 编译器独立编译 `engine/` 与 `EngineTest.kt` 运行。
 
+## CI 与发版:两种触发,同一个工作流
+
+`build-apk.yml` 对两种事件执行**相同的步骤**(引擎单测 → 构建 APK),
+区别只在最后一步 `Release on tag` 是否执行:
+
+| | 触发方式 | 产物 | 用途 |
+|---|---|---|---|
+| 只 CI | push `kotlin-compose` 分支;或 Actions 页手动 **Run workflow** | Actions run 底部的 artifact(临时,默认 90 天过期),不进 Releases 页 | 验证编译与测试 |
+| 发版 | push `v*` 标签 | **Releases** 页正式 APK(永久,有下载直链) | 交付可安装版本 |
+
+```bash
+# 只 CI:推分支即自动跑
+git push origin kotlin-compose
+
+# 发版:先按下一节做版本号同步,再打标签
+git tag vX.Y.Z && git push origin vX.Y.Z
+```
+
 ## 确认代码 → 发布版本(标准流程)
 
 ### 0. 版本号两处同步(最容易漏)
