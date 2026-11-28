@@ -472,8 +472,8 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
         }
     }
 
-    fun fmtRow(path: String, size: Long, indent: Boolean): @Composable () -> Unit = {
-        // 直接内联 Row(见下)
+    @Composable
+    fun fmtRow(path: String, size: Long, indent: Boolean) {
         Row(Modifier.fillMaxWidth()
             .then(if (indent) Modifier.padding(start = 16.dp) else Modifier)
             .clickable {
