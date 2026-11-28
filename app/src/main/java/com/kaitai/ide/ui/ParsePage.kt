@@ -324,7 +324,7 @@ fun NodeMenuContent(state: AppState, n: Node, onDismiss: () -> Unit) {
         onDismiss()
     }
     fun hexOf(node: Node): String = when (val v = node.value) {
-        is ByteArray -> v.joinToString(" ") { it.toString(16).padStart(2, '0') }
+        is ByteArray -> v.joinToString(" ") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
         is Long -> java.lang.Long.toHexString(v)
         is Int -> v.toString(16)
         else -> node.displayValue(maxLen = 4096)
@@ -562,14 +562,10 @@ fun HexRow(state: AppState, row: Long) {
     val selEnd = sel?.end
 
     val header = off.toString(16).padStart(8, '0') + "  "
-    var body = ""
-    for (i in off until off + 16) {
-        body += if (i < end) chunk[(i - off).toInt()].toString(16).padStart(2, '0') + " " else "   "
-    }
     var ascii = ""
     for (i in off until end) {
-        val b = chunk[(i - off).toInt()]
-        ascii += if (b >= 32 && b < 127) (b.toInt().toChar()) else '.'
+        val b = chunk[(i - off).toInt()].toInt() and 0xFF
+        ascii += if (b >= 32 && b < 127) b.toChar() else '.'
     }
 
     val annotated = buildAnnotatedString {
@@ -583,7 +579,8 @@ fun HexRow(state: AppState, row: Long) {
             val inRange = selStart != null && selEnd != null &&
                 abs >= selStart && abs < selEnd
             val first = inRange && abs == selStart
-            val seg = if (abs < end) chunk[(abs - off).toInt()].toString(16).padStart(2, '0') + " " else "   "
+            val seg = if (abs < end) (chunk[(abs - off).toInt()].toInt() and 0xFF)
+                .toString(16).padStart(2, '0') + " " else "   "
             if (inRange) {
                 pushStyle(androidx.compose.ui.text.SpanStyle(
                     color = t.hlFg,
@@ -611,6 +608,7 @@ fun HexRow(state: AppState, row: Long) {
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(annotated, maxLines = 1, overflow = TextOverflow.Clip)
+        Text(annotated, maxLines = 1, overflow = TextOverflow.Clip,
+            fontFamily = FontFamily.Monospace, fontSize = 11.sp)
     }
 }

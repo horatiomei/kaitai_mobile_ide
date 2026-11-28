@@ -515,7 +515,10 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
                     Row(Modifier.fillMaxWidth().clickable {
                         val bytes = ctx.assets.open("samples/$name").use { it.readBytes() }
                         state.setData(name, bytes)
-                        state.loadKsyFromAsset(schema)
+                        // bundle 注册表里的格式(如 network/pcap.ksy)不在 assets 文件系统,
+                        // 须走 loadFormatAsset;samples/ 下的配对 ksy 才是真实文件。
+                        if (schema.startsWith("samples/")) state.loadKsyFromAsset(schema)
+                        else state.loadFormatAsset(schema)
                         toast(ctx, "已加载 $name + ${schema.substringAfterLast('/')},点 ▶ 解析")
                         onLoaded()
                     }.padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
