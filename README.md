@@ -9,7 +9,7 @@
 **纯 Kotlin/Compose 安卓应用**:编辑 `.ksy`、加载二进制、实时解析,以
 「解析树 + Hex 对照」查看,内置官方格式库(192 个 .ksy)。
 
-- APK 体积 ~2.7MB(仅 arm64-v8a,R8 摇树后),启动即原生,无任何脚本运行时
+- APK 体积 ~1.7MB(仅 arm64-v8a,R8 摇树 + minSdk<28 的压缩 dex),无任何脚本运行时
 - 系统要求:Android 7.0+(API 24);「所有文件」权限仅 Android 11+ 需要
 - 解析引擎为**纯 Kotlin 解释执行器**(`app/.../ide/engine/`,可脱离 Android 单测)
 - 大文件支持:>50MB 自动切换文件窗口读,**1GB 级文件可加载与 Hex 跳转**
