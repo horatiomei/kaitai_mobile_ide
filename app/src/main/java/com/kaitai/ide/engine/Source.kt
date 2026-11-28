@@ -1,7 +1,9 @@
-/// 二进制数据源抽象:小文件走内存,大文件走 RandomAccessFile 窗口缓存。
+/// 二进制数据源抽象:小文件走内存,大文件走 mmap 只读内存映射(分段支持 >2GB)。
 package com.kaitai.ide.engine
 
 import java.io.RandomAccessFile
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
 
 interface DataSource {
     val length: Long
@@ -23,29 +25,29 @@ class MemorySource(val data: ByteArray) : DataSource {
     }
 }
 
+/// 只读内存映射文件源:数据页由 OS 页缓存管理,不占 JVM 堆、GC 不扫描,
+/// 读路径无系统调用与窗口拷贝;只读访问天然线程安全(旧 RandomAccessFile
+/// 方案的共享 seek 在并发读下有竞态,此处顺带消除)。>2GB 文件自动按段映射
+/// (每段 1GB,LRU 缓存 4 段)。已知边界:解析期间删除/替换底层文件未定义。
 class FileSource(path: String) : DataSource {
-    private val raf = RandomAccessFile(path, "r")
-    override val length: Long = raf.length()
-    private val pathStr: String = path
+    private val ch = RandomAccessFile(path, "r").channel
+    override val length: Long = ch.size()
 
-    private val windows = LinkedHashMap<Long, ByteArray>()
-    private val windowSize = 1L shl 18 // 256KB
+    private val segments = LinkedHashMap<Long, MappedByteBuffer>()
+    private val segSize = 1L shl 30 // 1GB/段(ByteBuffer 索引上限内)
 
-    private fun window(idx: Long): ByteArray {
-        windows[idx]?.let { return it }
-        val start = idx * windowSize
-        val take = if (start + windowSize <= length) windowSize else length - start
-        raf.seek(start)
-        val buf = ByteArray(take.toInt())
-        raf.readFully(buf)
-        if (windows.size >= 8) windows.remove(windows.keys.first())
-        windows[idx] = buf
-        return buf
+    private fun segment(idx: Long): MappedByteBuffer {
+        segments[idx]?.let { return it }
+        val pos = idx * segSize
+        val m = ch.map(FileChannel.MapMode.READ_ONLY, pos, minOf(segSize, length - pos))
+        if (segments.size >= 4) segments.remove(segments.keys.first())
+        segments[idx] = m
+        return m
     }
 
     override fun u8(i: Long): Int {
         if (i < 0 || i >= length) throw IndexOutOfBoundsException("数据源越界: $i / $length")
-        return window(i / windowSize)[(i % windowSize).toInt()].toInt() and 0xFF
+        return segment(i / segSize).get((i % segSize).toInt()).toInt() and 0xFF
     }
 
     override fun slice(start: Long, end: Long): ByteArray {
@@ -56,16 +58,16 @@ class FileSource(path: String) : DataSource {
         var filled = 0L
         while (filled < out.size) {
             val abs = s + filled
-            val win = window(abs / windowSize)
-            val off = (abs % windowSize).toInt()
-            val take = minOf(win.size - off, out.size - filled.toInt())
-            System.arraycopy(win, off, out, filled.toInt(), take)
+            val seg = segment(abs / segSize).duplicate()
+            seg.position((abs % segSize).toInt())
+            val take = minOf(out.size - filled.toInt(), seg.remaining())
+            seg.get(out, filled.toInt(), take)
             filled += take
         }
         return out
     }
 
     override fun close() {
-        try { raf.close() } catch (_: Exception) {}
+        try { ch.close() } catch (_: Exception) {}
     }
 }

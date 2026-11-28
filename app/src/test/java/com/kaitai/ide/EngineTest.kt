@@ -130,4 +130,48 @@ class EngineTest {
         assertEquals(2, rd.children.size)
         assertEquals(true, rd.arrayExhausted)
     }
+
+    @Test
+    fun fileSourceMmapSmall() {
+        val f = File.createTempFile("ksysrc", ".bin")
+        val data = ByteArray(70000) { (it * 31 % 251).toByte() } // >64KB,覆盖旧窗口边界
+        f.writeBytes(data)
+        val s = com.kaitai.ide.engine.FileSource(f.absolutePath)
+        try {
+            assertEquals(data.size.toLong(), s.length)
+            assertEquals(data[0].toInt() and 0xFF, s.u8(0))
+            assertEquals(data[65535].toInt() and 0xFF, s.u8(65535))
+            assertEquals(data[69999].toInt() and 0xFF, s.u8(69999))
+            val mid = s.slice(65530, 65550)
+            assertEquals(20, mid.size)
+            for (k in 0 until 20)
+                assertEquals(data[65530 + k].toInt() and 0xFF, mid[k].toInt() and 0xFF)
+            assertEquals(0, s.slice(69999, 69999).size) // 空区间
+            assertEquals(0, s.slice(100, 50).size)      // 反向区间
+            var thrown = false
+            try { s.u8(70000) } catch (e: IndexOutOfBoundsException) { thrown = true }
+            assertTrue("越界 u8 应抛 IndexOutOfBoundsException", thrown)
+        } finally { s.close(); f.delete() }
+    }
+
+    @Test
+    fun fileSourceMultiSegment() {
+        val f = File.createTempFile("ksybig", ".bin")
+        val raf = java.io.RandomAccessFile(f, "rw")
+        raf.setLength(1024L * 1024 * 1024 + 64) // 1GB+64 稀疏文件(不占实际磁盘)
+        raf.seek(1024L * 1024 * 1024 + 32)
+        raf.write(byteArrayOf(1, 2, 3, 4, 5))
+        raf.close()
+        val s = com.kaitai.ide.engine.FileSource(f.absolutePath)
+        try {
+            assertEquals(1024L * 1024 * 1024 + 64, s.length)
+            assertEquals(0, s.u8(1024L * 1024 * 1024))      // 第二段首(空洞读 0)
+            assertEquals(1, s.u8(1024L * 1024 * 1024 + 32)) // 跨段数据
+            assertEquals(5, s.u8(1024L * 1024 * 1024 + 36))
+            val tail = s.slice(1024L * 1024 * 1024 + 30, 1024L * 1024 * 1024 + 40)
+            assertEquals(10, tail.size)
+            assertEquals(1, tail[2].toInt() and 0xFF)
+            assertEquals(5, tail[6].toInt() and 0xFF)
+        } finally { s.close(); f.delete() }
+    }
 }

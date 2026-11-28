@@ -69,6 +69,8 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
 - **v0.7.6** 解析与 Hex 搜索移入后台协程(Dispatchers.Default):1GB 级文件解析/
   全量搜索不再卡 UI;换数据或重复触发自动取消旧任务,状态回主线程提交
 - **v0.7.7** 修官方格式库条目不显示(Composable 返回 lambda 被丢弃,同 v0.7.2 错误族)
+- **v0.7.8** FileSource 换 mmap 只读内存映射(>2GB 自动分段):大文件读免系统调用、
+  数据不占 JVM 堆、GC 零扫描;新增 FileSource 单测(10 项回归)
 
 ## 功能
 
@@ -85,8 +87,9 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
 repeat eos/expr/until、contents/valid 校验、zlib、C 风格三元与整数除法、
 **惰性数组**(eos/until/大计数按需解析)。
 
-大文件策略:≤50MB 进内存;>50MB 走 `FileSource`(RandomAccessFile + 256KB
-窗口缓存);>16MB 的字节字段仅驻留头部并标注「截断」;Hex 视图上限 64MB
+大文件策略:≤50MB 进内存;>50MB 走 `FileSource`(**mmap 只读内存映射**,
+数据页由 OS 页缓存管理、不占 JVM 堆、GC 零扫描,>2GB 自动按 1GB 分段);
+>16MB 的字节字段仅驻留头部并标注「截断」;Hex 视图上限 64MB
 (超出用跳转框直达)。
 
 惰性数组:`repeat: eos/until` 与超阈值的 `repeat-expr` 数组**按需解析**——
@@ -100,8 +103,9 @@ repeat eos/expr/until、contents/valid 校验、zlib、C 风格三元与整数�
 
 限制:无 calc-type / 多 IO 流 / 自定义 process / 代码生成。解析与 Hex 搜索在
 **后台协程执行**(Dispatchers.Default,不卡 UI;换数据自动取消旧任务);
-惰性数组续载仍同步(每次 50 个,量可忽略)。读路径目前仍在 JVM 堆内
-(RandomAccessFile 窗口),mmap 零拷贝读取列入后续版本。
+惰性数组续载仍同步(每次 50 个,量可忽略)。>50MB 文件的读路径为 mmap
+只读映射,数据不占 JVM 堆;已知边界:**解析进行中删除/替换底层数据文件**
+的行为未定义(Android 无 munmap 通道),请等待解析完成后再操作文件。
 
 ## 开发
 
