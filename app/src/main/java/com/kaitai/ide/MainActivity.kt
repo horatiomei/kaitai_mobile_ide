@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,9 +41,10 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.Calculate
@@ -82,7 +84,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,6 +128,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val state = AppState(applicationContext)
+        state.init()
         setContent { KaitaiIdeApp(state) }
     }
 }
@@ -177,11 +179,15 @@ private fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.height(if (small) 18.dp else 22.dp))
-        Column(Modifier.padding(start = 10.dp)) {
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(title, fontSize = if (small) 13.5.sp else 14.5.sp, fontWeight = FontWeight.Bold)
             if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 11.sp,
                 color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+            null, tint = dim, modifier = Modifier.height(if (small) 16.dp else 18.dp),
+        )
     }
 }
 
@@ -327,31 +333,37 @@ fun Shell(state: AppState) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = state.theme.bar),
                 title = {
                     Column {
-                        Text("Kaitai IDE Mobile", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("v$appVersion ($appBuild)", fontSize = 10.sp, color = state.theme.dim)
+                        Text("Kaitai IDE", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "数据:${state.dataName.ifEmpty { "未加载" }}" +
+                                " · ksy:${state.ksyOriginName?.substringAfterLast('/')
+                                ?: state.schemaId ?: "未选择"} · v$appVersion",
+                            fontSize = 10.sp, color = state.theme.dim,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showThemePicker = true }) {
-                        Icon(Icons.Outlined.Palette, "选择主题")
+                    IconButton(onClick = { showThemePicker = true },
+                        modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Palette, "选择主题",
+                            modifier = Modifier.height(20.dp))
                     }
-                    IconButton(onClick = { state.toggleSuggest() }) {
-                        Icon(
-                            if (state.suggestOn) Icons.Filled.TipsAndUpdates
-                            else Icons.Outlined.HighlightOff,
-                            "自动补全",
-                            tint = if (state.suggestOn) Color(0xFFFFd54F) else state.theme.dim,
-                        )
-                    }
-                    IconButton(onClick = { showSaveDialog = true }) {
+                    IconButton(onClick = { showSaveDialog = true },
+                        modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.Save, "保存 .ksy",
-                            tint = if (state.ksyDirty) Color(0xFFFFd54F) else state.theme.dim)
+                            tint = if (state.ksyDirty) Color(0xFFFFd54F) else state.theme.dim,
+                            modifier = Modifier.height(20.dp))
                     }
-                    IconButton(onClick = { openLauncher.launch(arrayOf("*/*")) }) {
-                        Icon(Icons.Filled.FolderOpen, "打开文件")
+                    IconButton(onClick = { openLauncher.launch(arrayOf("*/*")) },
+                        modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.FolderOpen, "打开文件",
+                            modifier = Modifier.height(20.dp))
                     }
-                    IconButton(onClick = { parse() }) {
-                        Icon(Icons.Filled.PlayArrow, "解析")
+                    IconButton(onClick = { parse() },
+                        modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.PlayArrow, "解析",
+                            modifier = Modifier.height(20.dp))
                     }
                 },
             )
@@ -483,24 +495,35 @@ fun FilesPage(state: AppState, onLoaded: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(12.dp, 10.dp, 12.dp, 4.dp)) {
-                Text("文件", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("选择数据与解析定义(格式库来自 kaitai_struct_formats)",
-                    fontSize = 11.sp, color = t.dim)
+            Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 2.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Search, "搜索", tint = t.dim,
+                    modifier = Modifier.height(16.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it.trim().lowercase() },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 12.sp, color = t.hexFg),
+                    modifier = Modifier.weight(1f).padding(start = 8.dp)
+                        .background(t.dock, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (query.isEmpty()) Text(
+                                "搜索官方格式库(pcap / png / zip / elf …)",
+                                fontSize = 11.sp, color = t.dim, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            inner()
+                        }
+                    },
+                )
+                if (searching) {
+                    Icon(Icons.Outlined.HighlightOff, "清除", tint = t.dim,
+                        modifier = Modifier.height(16.dp).padding(start = 6.dp)
+                            .clickable { query = "" })
+                }
             }
-        }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.trim().lowercase() },
-                singleLine = true,
-                placeholder = { Text("搜索官方格式库(pcap / png / zip / elf …)", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.height(20.dp)) },
-                textStyle = TextStyle(fontSize = 12.5.sp),
-                modifier = Modifier.fillMaxWidth().padding(12.dp, 4.dp, 12.dp, 4.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = t.accent, cursorColor = t.accent),
-            )
         }
         item { SectionHeader("示例文件", "自带配对 schema,点开即试", expSamples,
             { expSamples = !expSamples }, Icons.Outlined.Description, Color(0xFFe8c268), dim = t.dim) }

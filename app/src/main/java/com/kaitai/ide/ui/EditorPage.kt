@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.TipsAndUpdates
+import androidx.compose.material.icons.outlined.HighlightOff
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,6 +153,18 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
                     label = { Text("载入 $detected 格式", fontSize = 11.sp) },
                     leadingIcon = { Icon(Icons.Outlined.TravelExplore, null,
                         modifier = Modifier.height(14.dp)) },
+                )
+            }
+            IconButton(
+                onClick = { state.toggleSuggest() },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    if (state.suggestOn) Icons.Filled.TipsAndUpdates
+                    else Icons.Outlined.HighlightOff,
+                    "自动补全",
+                    tint = if (state.suggestOn) Color(0xFFFFd54F) else t.dim,
+                    modifier = Modifier.height(18.dp),
                 )
             }
         }

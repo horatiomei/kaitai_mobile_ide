@@ -12,8 +12,8 @@ android {
         applicationId = "com.kaitai.ide"
         minSdk = 24
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.7.4"
+        versionCode = 23
+        versionName = "0.7.5"
     }
 
     buildTypes {
