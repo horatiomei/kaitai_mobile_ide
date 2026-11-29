@@ -225,6 +225,7 @@ fun NodeItem(
     state: AppState, node: Node,
     forcedKids: List<FNode>?, onMenu: (Node) -> Unit,
 ) {
+    val rev = state.treeRev // 订阅树变更:惰性续载原地改 children 后驱动重组
     val t = state.theme
     var expanded by remember(node.id, node.start) {
         mutableStateOf(node.kind != NodeKind.STRUCT && node.kind != NodeKind.ARRAY)

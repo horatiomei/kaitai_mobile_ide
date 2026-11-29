@@ -348,13 +348,16 @@ class AppState(private val context: Context) {
     fun parse() = parseAsync()
 
     var itp2: Interpreter? = null // 保留解释器实例供惰性数组续载
+    var treeRev by mutableStateOf(0) // 树内容变更计数:续载等原地修改后驱动 UI 重组
 
     fun loadMoreArray(arr: Node): Int {
         val it = itp2 ?: return 0
         if (!arr.isLazy || arr.arrayExhausted) return 0
         val before = arr.children.size
         it.loadMoreArrayElements(arr, 50)
-        return arr.children.size - before
+        val added = arr.children.size - before
+        if (added > 0) treeRev++
+        return added
     }
 
     // ---------------- Hex/文本搜索(后台) ----------------
