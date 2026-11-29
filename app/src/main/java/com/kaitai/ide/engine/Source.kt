@@ -37,12 +37,14 @@ class FileSource(path: String) : DataSource {
     private val segSize = 1L shl 30 // 1GB/段(ByteBuffer 索引上限内)
 
     private fun segment(idx: Long): MappedByteBuffer {
-        segments[idx]?.let { return it }
-        val pos = idx * segSize
-        val m = ch.map(FileChannel.MapMode.READ_ONLY, pos, minOf(segSize, length - pos))
-        if (segments.size >= 4) segments.remove(segments.keys.first())
-        segments[idx] = m
-        return m
+        synchronized(segments) {
+            segments[idx]?.let { return it }
+            val pos = idx * segSize
+            val m = ch.map(FileChannel.MapMode.READ_ONLY, pos, minOf(segSize, length - pos))
+            if (segments.size >= 4) segments.remove(segments.keys.first())
+            segments[idx] = m
+            return m
+        }
     }
 
     override fun u8(i: Long): Int {
