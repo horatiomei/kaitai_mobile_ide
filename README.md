@@ -70,7 +70,10 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
   全量搜索不再卡 UI;换数据或重复触发自动取消旧任务,状态回主线程提交
 - **v0.7.7** 修官方格式库条目不显示(Composable 返回 lambda 被丢弃,同 v0.7.2 错误族)
 - **v0.7.8** FileSource 换 mmap 只读内存映射(>2GB 自动分段):大文件读免系统调用、
-  数据不占 JVM 堆、GC 零扫描;新增 FileSource 单测(10 项回归)
+  数据不占 JVM 堆、GC 零扫描;新增 FileSource 单测(10 项回归);段缓存加并发同步;
+  修惰性数组「加载更多」点击不刷新(原地改树后以 treeRev 驱动重组)
+- **v0.8.0** 补齐 legacy 启动图标(Android 7.x 不再显示系统默认机器人,
+  自适应图标 v26+ 不变;含圆形变体与 manifest roundIcon)
 
 ## 功能
 
@@ -162,6 +165,9 @@ sed -i "s/const val appVersion = .*/const val appVersion = \"$V\"/; s/const val 
 grep -E "versionCode|versionName" app/build.gradle.kts && cat app/src/main/java/com/kaitai/ide/Version.kt   # 核对
 ```
 
+> **版本策略**:无特别说明时**只递增末位**(0.8.0 → 0.8.1 → …),每次发布
+> versionCode 同步 +1;进入新 minor(如 0.9.0 / 1.0.0)需明确指令。
+
 ### 1. 确认代码
 
 ```bash
@@ -236,6 +242,6 @@ app/                                Android 工程(Gradle KTS,AGP 8.7.3,Kotlin 2
   ├─ src/main/assets/     formats_bundle.json(打包产物)+ samples/
   └─ proguard-rules.pro   R8 规则(保留 snakeyaml)
 formats/                  官方格式库源快照(kaitai_struct_formats)
-tools/                    gen_bundle.py / gen_samples.py(生成 assets,改 formats/ 后需重跑);gen_index.py 为 Flutter 版遗留
+tools/                    gen_bundle.py / gen_samples.py(生成 assets,改 formats/ 后需重跑);gen_icons.py(legacy 启动图标再生成);gen_index.py 为 Flutter 版遗留
 reference/                早期 Flet+Python 原型(留档,可对照语义)
 ```

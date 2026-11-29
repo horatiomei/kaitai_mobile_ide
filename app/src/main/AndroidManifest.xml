@@ -8,6 +8,7 @@
     <application
         android:label="Kaitai IDE"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.KaitaiIDE">
         <activity
