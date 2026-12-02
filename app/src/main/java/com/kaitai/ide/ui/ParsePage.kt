@@ -283,7 +283,11 @@ fun NodeItem(
             if (expanded) {
                 Column(Modifier.padding(start = 16.dp)) {
                     val kids = forcedKids ?: node.children.map { FNode(it, emptyList()) }
-                    for (k in kids) NodeItem(state, k.node, k.kids, onMenu, depth + 1)
+                    for (k in kids) NodeItem(
+                        state, k.node,
+                        if (forcedKids == null) null else k.kids, // 无过滤时传 null,让子节点读 node.children
+                        onMenu, depth + 1,
+                    )
                     if (node.isLazy && !node.arrayExhausted && forcedKids == null) {
                         Row(
                             Modifier.fillMaxWidth().clickable { state.loadMoreArray(node) }

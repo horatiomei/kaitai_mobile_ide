@@ -12,10 +12,19 @@ android {
         applicationId = "com.kaitai.ide"
         minSdk = 24
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.8.2"
+        versionCode = 30
+        versionName = "0.8.3"
     }
 
+    signingConfigs {
+        create("ci") {
+            storeFile = rootProject.file("signing/release.keystore.p12")
+            storeType = "pkcs12"
+            storePassword = "kaitai2026"
+            keyAlias = "kaitai"
+            keyPassword = "kaitai2026"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -24,7 +33,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("ci") // 固定签名:跨版本可覆盖安装
         }
     }
     buildFeatures { compose = true }

@@ -78,6 +78,9 @@ Python eval 改为词法 + 递归下降)、单一 formats_bundle.json 注册表(
   二进制(按实际位宽、每 4 位分组),BE/LE 一键切换;跳转行输入框与「跳转」按钮右对齐
 - **v0.8.2** 解析树:STRUCT/ARRAY 行加展开 chevron,**前两层默认展开**
   (readings→元素→字段开树即见),深层仍手动展开;展开状态 key 防同 id 同起点串扰
+- **v0.8.3** 修深层树永远展不开(递归把空过滤列表当结果,Elvis 陷阱,v0.7.0 起潜伏);
+  改用**固定签名**(signing/release.keystore.p12 入库),所有版本可覆盖安装,
+  不再需要先卸载旧版
 
 ## 功能
 
@@ -171,6 +174,10 @@ grep -E "versionCode|versionName" app/build.gradle.kts && cat app/src/main/java/
 
 > **版本策略**:无特别说明时**只递增末位**(0.8.0 → 0.8.1 → …),每次发布
 > versionCode 同步 +1;进入新 minor(如 0.9.0 / 1.0.0)需明确指令。
+>
+> **签名**:release 用仓库内固定密钥 `signing/release.keystore.p12`(PKCS12,
+> 别名 kaitai),CI 与本地一致,**版本间可直接覆盖安装**;更换密钥将导致
+> 无法覆盖升级。
 
 ### 1. 确认代码
 
