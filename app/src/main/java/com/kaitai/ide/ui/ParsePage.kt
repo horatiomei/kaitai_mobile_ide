@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Calculate
@@ -224,11 +226,13 @@ fun hit(n: Node, q: String): Boolean {
 fun NodeItem(
     state: AppState, node: Node,
     forcedKids: List<FNode>?, onMenu: (Node) -> Unit,
+    depth: Int = 0,
 ) {
     val rev = state.treeRev // 订阅树变更:惰性续载原地改 children 后驱动重组
     val t = state.theme
-    var expanded by remember(node.id, node.start) {
-        mutableStateOf(node.kind != NodeKind.STRUCT && node.kind != NodeKind.ARRAY)
+    var expanded by remember(node.id, node.start, node.end, depth) {
+        mutableStateOf(
+            node.kind != NodeKind.STRUCT && node.kind != NodeKind.ARRAY || depth < 2)
     }
     val icon = when (node.kind) {
         NodeKind.STRUCT -> Icons.Filled.AccountTree
@@ -263,18 +267,23 @@ fun NodeItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon, null, tint = color, modifier = Modifier.height(16.dp))
-                Column(Modifier.padding(start = 6.dp)) {
+                Column(Modifier.weight(1f).padding(start = 6.dp)) {
                     Text(node.id, fontSize = 13.5.sp, fontWeight = FontWeight.W600,
                         fontFamily = FontFamily.Monospace,
                         color = if (node.error != null) Color(0xFFFF6b6b) else t.hexFg)
                     Text(sub, fontSize = 10.5.sp, color = t.dim,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                Icon(
+                    if (expanded) Icons.Filled.KeyboardArrowDown
+                    else Icons.Filled.KeyboardArrowRight,
+                    null, tint = t.dim, modifier = Modifier.height(14.dp),
+                )
             }
             if (expanded) {
                 Column(Modifier.padding(start = 16.dp)) {
                     val kids = forcedKids ?: node.children.map { FNode(it, emptyList()) }
-                    for (k in kids) NodeItem(state, k.node, k.kids, onMenu)
+                    for (k in kids) NodeItem(state, k.node, k.kids, onMenu, depth + 1)
                     if (node.isLazy && !node.arrayExhausted && forcedKids == null) {
                         Row(
                             Modifier.fillMaxWidth().clickable { state.loadMoreArray(node) }

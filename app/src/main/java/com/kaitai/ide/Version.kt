@@ -1,5 +1,5 @@
 /// 应用版本(与 app/build.gradle.kts versionName/versionCode 保持一致)。
 package com.kaitai.ide
 
-const val appVersion = "0.8.1"
-const val appBuild = "28"
+const val appVersion = "0.8.2"
+const val appBuild = "29"
