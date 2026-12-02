@@ -373,6 +373,29 @@ fun HexSection(state: AppState, modifier: Modifier = Modifier) {
     var searchMode by remember { mutableStateOf("hex") }
     var searchQuery by remember { mutableStateOf("") }
     var jump by remember { mutableStateOf("") }
+    // 选中字节(1–4 字节)的十进制/二进制换算;BE/LE 可切换
+    var bigEndian by remember { mutableStateOf(true) }
+    val selNode = state.selected
+    val selBytes = remember(selNode?.start, selNode?.end, state.source) {
+        val st = selNode?.start
+        val en = selNode?.end
+        if (st == null || en == null || en <= st || en - st > 4) null
+        else state.source?.slice(st, en)
+    }
+    val decVal = selBytes?.let { b ->
+        var v = 0L
+        if (bigEndian) {
+            for (x in b) v = (v shl 8) or (x.toLong() and 0xFF)
+        } else {
+            for (i in b.indices.reversed()) v = (v shl 8) or (b[i].toLong() and 0xFF)
+        }
+        v
+    }
+    val binText = selBytes?.let { b ->
+        val bits = b.size * 8
+        val raw = java.lang.Long.toBinaryString(decVal ?: 0L).padStart(bits, '0')
+        "0b" + raw.chunked(4).joinToString(" ")
+    }
     val listState = rememberLazyListState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
@@ -501,17 +524,32 @@ fun HexSection(state: AppState, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().padding(10.dp, 0.dp, 10.dp, 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Column(Modifier.weight(1f)) {
+                if (decVal != null) {
+                    Text("DEC $decVal", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
+                        color = t.hexFg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("BIN $binText", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
+                        color = t.hexFg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Text("选中 1–4 字节可换算", fontSize = 10.5.sp, color = t.dim)
+                }
+            }
+            Text(if (bigEndian) "BE" else "LE", fontSize = 10.5.sp, color = t.accent,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.clickable { bigEndian = !bigEndian }
+                    .padding(horizontal = 6.dp, vertical = 3.dp))
+            Spacer(Modifier.width(8.dp))
             androidx.compose.foundation.text.BasicTextField(
                 value = jump,
                 onValueChange = { jump = it },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(
                     fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = t.hexFg),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.width(132.dp)
                     .background(t.dock, RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 decorationBox = { inner ->
-                    if (jump.isEmpty()) Text("跳转 offset(如 0x2a)",
+                    if (jump.isEmpty()) Text("offset 如 0x2a",
                         fontSize = 12.sp, color = t.dim)
                     inner()
                 },
