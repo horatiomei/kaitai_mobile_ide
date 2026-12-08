@@ -18,11 +18,14 @@ android {
 
     signingConfigs {
         create("ci") {
-            storeFile = rootProject.file("signing/release.keystore.p12")
+            // CI 从 Secrets 注入(MARKOR_KEYSTORE_BASE64 解码 + 密码/别名);
+            // 缺省回退仓库内密钥(仅本地/过渡用)
+            storeFile = rootProject.file(
+                System.getenv("KS_FILE") ?: "signing/release.keystore.p12")
             storeType = "pkcs12"
-            storePassword = "kaitai2026"
-            keyAlias = "kaitai"
-            keyPassword = "kaitai2026"
+            storePassword = (System.getenv("KS_STORE_PASSWORD") ?: "").ifEmpty { "kaitai2026" }
+            keyAlias = (System.getenv("KS_ALIAS") ?: "").ifEmpty { "kaitai" }
+            keyPassword = (System.getenv("KS_KEY_PASSWORD") ?: "").ifEmpty { "kaitai2026" }
         }
     }
     buildTypes {

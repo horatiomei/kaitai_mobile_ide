@@ -24,10 +24,26 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Restore signing keystore
+        env:
+          MARKOR_KEYSTORE_BASE64: ${{ secrets.MARKOR_KEYSTORE_BASE64 }}
+          MARKOR_STORE_PASSWORD: ${{ secrets.MARKOR_STORE_PASSWORD }}
+        run: |
+          echo "$MARKOR_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
+          test -s "$RUNNER_TEMP/keystore.p12" || { echo "::error::keystore 解码失败/Secret 为空"; exit 1; }
+          openssl pkcs12 -info -in "$RUNNER_TEMP/keystore.p12" \
+            -passin "pass:$MARKOR_STORE_PASSWORD" -noout \
+            || { echo "::error::keystore 密码不匹配"; exit 1; }
+
       - name: Engine unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Build APK (release, debug-signed)
+      - name: Build APK (release, keystore-signed)
+        env:
+          KS_FILE: ${{ runner.temp }}/keystore.p12
+          KS_STORE_PASSWORD: ${{ secrets.MARKOR_STORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.MARKOR_KEY_ALIAS }}
+          KS_KEY_PASSWORD: ${{ secrets.MARKOR_KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon
 
       - name: Collect APK

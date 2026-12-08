@@ -175,9 +175,9 @@ grep -E "versionCode|versionName" app/build.gradle.kts && cat app/src/main/java/
 > **版本策略**:无特别说明时**只递增末位**(0.8.0 → 0.8.1 → …),每次发布
 > versionCode 同步 +1;进入新 minor(如 0.9.0 / 1.0.0)需明确指令。
 >
-> **签名**:release 用仓库内固定密钥 `signing/release.keystore.p12`(PKCS12,
-> 别名 kaitai),CI 与本地一致,**版本间可直接覆盖安装**;更换密钥将导致
-> 无法覆盖升级。
+> **签名**:release 由仓库 **Actions Secrets**(MARKOR_KEYSTORE_BASE64 / 密码 /
+> 别名,PKCS12)注入签名,CI 构建前解码并自检,**版本间可直接覆盖安装**;
+> 仓库内 `signing/release.keystore.p12` 仅作本地兜底,更换密钥需重装一次。
 
 ### 1. 确认代码
 
