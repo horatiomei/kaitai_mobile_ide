@@ -127,8 +127,8 @@ fun EditorPage(state: AppState, onApplyDetected: () -> Boolean) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (state.data == null) "数据:未加载(右上 📂 或文件页示例)"
-                    else "数据:${state.dataName}(${state.data!!.size} 字节)",
+                    if (state.source == null) "数据:未加载(右上 📂 或文件页示例)"
+                    else "数据:${state.dataName}(${state.sourceLen} 字节 · ${state.sourceKind})",
                     fontSize = 12.sp, color = t.dim, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
