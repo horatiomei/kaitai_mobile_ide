@@ -18,14 +18,16 @@ android {
 
     signingConfigs {
         create("ci") {
-            // CI 从 Secrets 注入(MARKOR_KEYSTORE_BASE64 解码 + 密码/别名);
-            // 缺省回退仓库内密钥(仅本地/过渡用)
+            // 签名密钥:signing/markor.keystore(用户指定,长期使用);
+            // KS_* 环境变量保留给将来接入 Actions Secrets 时覆盖
             storeFile = rootProject.file(
-                System.getenv("KS_FILE") ?: "signing/release.keystore.p12")
+                System.getenv("KS_FILE") ?: "signing/markor.keystore")
             storeType = "pkcs12"
-            storePassword = (System.getenv("KS_STORE_PASSWORD") ?: "").ifEmpty { "kaitai2026" }
-            keyAlias = (System.getenv("KS_ALIAS") ?: "").ifEmpty { "kaitai" }
-            keyPassword = (System.getenv("KS_KEY_PASSWORD") ?: "").ifEmpty { "kaitai2026" }
+            storePassword = (System.getenv("KS_STORE_PASSWORD") ?: "")
+                .ifEmpty { "dA1j-s3r4nt0KnJyANOHMIrAbRUEUK26" }
+            keyAlias = (System.getenv("KS_ALIAS") ?: "").ifEmpty { "markor" }
+            keyPassword = (System.getenv("KS_KEY_PASSWORD") ?: "")
+                .ifEmpty { "dA1j-s3r4nt0KnJyANOHMIrAbRUEUK26" }
         }
     }
     buildTypes {
