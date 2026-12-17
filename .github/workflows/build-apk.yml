@@ -27,12 +27,7 @@ jobs:
       - name: Engine unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Build APK (release, keystore-signed)
-        env:
-          KS_FILE: ${{ runner.temp }}/keystore.p12
-          KS_STORE_PASSWORD: ${{ secrets.MARKOR_STORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.MARKOR_KEY_ALIAS }}
-          KS_KEY_PASSWORD: ${{ secrets.MARKOR_KEY_PASSWORD }}
+      - name: Build APK (release)
         run: gradle :app:assembleRelease --no-daemon
 
       - name: Collect APK
