@@ -113,7 +113,7 @@ fun ParsePage(state: AppState) {
 @Composable
 fun TreeSection(state: AppState, modifier: Modifier = Modifier, onMenu: (Node) -> Unit) {
     val t = state.theme
-    var q by remember { mutableStateOf(state.treeQuery) }
+    var filterOpen by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -125,7 +125,8 @@ fun TreeSection(state: AppState, modifier: Modifier = Modifier, onMenu: (Node) -
                     .padding(horizontal = 8.dp, vertical = 4.dp))
             Text("过滤", fontSize = 12.sp, color = t.accent,
                 modifier = Modifier.clickable {
-                    state.treeQuery = if (state.treeQuery.isEmpty()) " " else ""
+                    filterOpen = !filterOpen
+                    if (!filterOpen) state.treeQuery = ""
                 }.padding(horizontal = 8.dp, vertical = 4.dp))
             Text(
                 when {
@@ -143,10 +144,33 @@ fun TreeSection(state: AppState, modifier: Modifier = Modifier, onMenu: (Node) -
                 modifier = Modifier.weight(1f),
             )
         }
-        if (state.treeQuery.isNotEmpty()) {
-            Text("过滤:${state.treeQuery.trim()}",
-                fontSize = 11.sp, color = t.accent,
-                modifier = Modifier.padding(start = 12.dp, bottom = 2.dp))
+        if (filterOpen) {
+            Row(
+                Modifier.fillMaxWidth().padding(10.dp, 4.dp, 10.dp, 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = state.treeQuery,
+                    onValueChange = { state.treeQuery = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = t.hexFg),
+                    modifier = Modifier.weight(1f)
+                        .background(t.dock, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    decorationBox = { inner ->
+                        if (state.treeQuery.isEmpty()) Text("字段名/值/枚举,子串匹配",
+                            fontSize = 12.sp, color = t.dim)
+                        inner()
+                    },
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("×", fontSize = 14.sp, color = t.dim,
+                    modifier = Modifier.clickable {
+                        filterOpen = false
+                        state.treeQuery = ""
+                    }.padding(horizontal = 6.dp, vertical = 4.dp))
+            }
         }
         val root = state.root
         LazyColumn(Modifier.fillMaxSize()) {
