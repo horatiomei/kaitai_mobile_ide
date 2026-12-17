@@ -221,7 +221,7 @@ class AppState(private val context: Context) {
         dataName = name
     }
 
-    var data: ByteArray? = null
+    var data by mutableStateOf<ByteArray?>(null)   // 必须是 State,否则定义页数据信息不刷新
 
     private fun persistData() {
         prefs.edit().putString("data_name", dataName).apply()

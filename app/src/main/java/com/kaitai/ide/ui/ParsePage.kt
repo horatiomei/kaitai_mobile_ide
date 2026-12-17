@@ -47,6 +47,7 @@ import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -411,18 +412,24 @@ fun HexSection(state: AppState, modifier: Modifier = Modifier) {
     }
     val listState = rememberLazyListState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // Hex 滚动必须跑在组合提供的协程上下文(含 MonotonicFrameClock);
+    // 此前用 MainScope().launch(裸 Dispatchers.Main 无 frame clock),
+    // animateScrollToItem 抛 IllegalStateException,点搜索命中/跳转即闪退。
+    fun scrollHexTo(off: Long) {
+        val maxRow = (((min(state.sourceLen, AppState.maxHexBytes) + 15) / 16) - 1).toInt()
+        val row = ((off / 16).toInt() - 4).coerceIn(0, max(0, maxRow))
+        scope.launch { listState.animateScrollToItem(row) }
+    }
 
     LaunchedEffect(state.selected?.start) {
         val st = state.selected?.start ?: return@LaunchedEffect
-        val row = (st / 16).toInt()
-        listState.animateScrollToItem(max(0, row - 4))
+        scrollHexTo(st)
     }
 
     fun gotoOffset(off: Long) {
-        val row = (off / 16).toInt()
-        kotlinx.coroutines.MainScope().launch {
-            listState.animateScrollToItem(max(0, row - 4))
-        }
+        scrollHexTo(off)
         state.select(state.nodeAt(off) ?: state.selected)
     }
 
